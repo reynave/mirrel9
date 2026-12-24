@@ -19,7 +19,7 @@ Arsitektur konten mengikuti pola WordPress sederhana:
 
 ```
 server/
-├── server.js                 # Bootstrap Express (EJS, helmet, cors, static, router, error handler)
+├── server.js                 # Bootstrap Express (EJS, helmet, cors, static, router, error handler, global apiUrl)
 ├── .env / .env.example       # Konfigurasi port, database, JWT, dan session
 ├── doc/                      # Dokumentasi (agent-server.md, folder.md)
 ├── install/                  # Wizard instalasi database; boleh dihapus setelah instalasi selesai
@@ -183,6 +183,9 @@ Variabel `.env` yang dipakai:
 | `SESSION_SECRET` | - | **Wajib diganti** sebelum production (session login web) |
 | `SESSION_COOKIE_NAME` | `mirrel9.sid` | Nama cookie session website |
 | `SESSION_EXPIRES_HOURS` | `168` | Umur login session website dalam **jam** (168 jam = 7 hari = `JWT_EXPIRES_IN=7d`; samakan dengan `JWT_EXPIRES_IN`) |
+| `SESSION_COOKIE_SAMESITE` | `lax` | `SameSite` cookie session login: `lax` \| `strict` \| `none`; `none` = `SameSite=None; Secure` saat HTTPS agar login jalan di `<iframe>` lintas-site (HTTP biasa otomatis fallback ke `lax`) |
+| `TRUST_PROXY` | - | Opsional, nilai `app.set('trust proxy', ...)` (mis. `1` untuk satu hop) bila di balik reverse proxy HTTPS; tanpa ini `req.secure` false dan cookie `SameSite=None; Secure` tidak dikirim |
+| `FRAME_ANCESTORS` | `*` | Origin yang boleh membingkai website (CSP `frame-ancestors`): `*`/kosong = semua origin tanpa header CSP, `none` = tidak boleh, atau daftar origin dipisah spasi |
 
 Akun demo hasil `npm run db:setup`:
 
@@ -315,14 +318,36 @@ POST /logout  -> req.session.destroy() + clearCookie -> /login?logout=1
 GET  /akun    -> system/middleware/session.middleware.js requireSessionUser (tamu -> /login?next=/akun)
 ```
 
-Session disetel di `server.js` (`express-session`, cookie `mirrel9.sid`, `httpOnly`, `sameSite=lax`,
-`secure` hanya saat `NODE_ENV=production`, umur `getSessionMaxAgeMs()` dari `.env`
-`SESSION_EXPIRES_HOURS` dalam jam, default 168 jam = 7 hari agar sama dengan `JWT_EXPIRES_IN=7d`).
+Session disetel di `server.js` (`express-session`, cookie `mirrel9.sid`, `httpOnly`,
+`sameSite` dari `SESSION_COOKIE_SAMESITE` di `.env` (`lax` default / `strict` / `none`), umur
+`getSessionMaxAgeMs()` dari `.env` `SESSION_EXPIRES_HOURS` dalam jam, default 168 jam = 7 hari agar
+sama dengan `JWT_EXPIRES_IN=7d`). Opsi cookie dihitung per request oleh
+`getSessionCookieOptions(req)` di `system/middleware/session.middleware.js`:
+- `lax`/`strict`: `secure` aktif hanya saat `NODE_ENV=production`.
+- `none`: cookie menjadi `SameSite=None; Secure` saat request HTTPS (`req.secure`), sehingga login
+  ikut bekerja di dalam `<iframe>` lintas-site. Di HTTP biasa `express-session` menolak mengirim
+  cookie `Secure` (tidak ada `Set-Cookie`), jadi opsi otomatis jatuh ke `SameSite=Lax` tanpa `Secure`
+  agar login halaman normal tetap jalan; login iframe lintas-site baru aktif lewat HTTPS.
+  Bila TLS diterminasi reverse proxy, isi `TRUST_PROXY` di `.env` (mis. `1`) supaya `req.secure`
+  bernilai `true`.
+`POST /logout` memakai opsi cookie yang sama (tanpa `maxAge`) saat `clearCookie`.
 `system/middleware/session.middleware.js`
 menyalin `req.session.user` ke `res.locals.sessionUser`, sehingga `partials/navbar.ejs` bisa
 menampilkan nama user + tombol **Keluar** atau tautan **Masuk** tanpa mengubah controller.
 `server.js` juga mengisi `res.locals.login` (boolean: `true` bila `req.session.user` ada, `false`
 bila tamu), jadi semua view EJS bisa memakai `login` sebagai status login global.
+
+Base URL REST API global didefinisikan di `server.js`: `const apiUrl = '/api/v1'`, sama dengan prefix
+yang di-mount di `system/router/index.js` (`router.use('/api/v1', apiRouter)`). Nilainya tersedia
+sebagai `global.apiUrl` (bisa dipakai tanpa import di `server.js`, `system/**`, dan
+`themes/controller/**`), dikirim ke semua view EJS lewat `res.locals.apiUrl` (view cukup menulis
+`<%= apiUrl %>`, mis. `<%= apiUrl %>/health`), dan disajikan sebagai script browser di
+`http://localhost:3000/env.js` (route `GET /env.js` di `server.js`, isi `const apiUrl = '/api/v1';`
++ `window.apiUrl = apiUrl;`, `Cache-Control: no-store`) yang dimuat oleh
+`themes/view/partials/head.ejs` lewat `<script src="/env.js"></script>`. Script browser bisa memakai
+`apiUrl` atau `window.apiUrl`, mis. `fetch(`${window.apiUrl}/health`)`. Ubah `const apiUrl` di
+`server.js` bila REST API berada di origin lain, mis. `http://localhost:3000/api/v1`; isi `/env.js`
+ikut berubah otomatis.
 
 Halaman detail post (`themes/view/posts.ejs`) memuat **Quill 2.0.3** langsung dari CDN jsDelivr:
 CSS Snow + JS core (versi dipin + SRI `integrity`), link CSS widget
@@ -409,7 +434,7 @@ Base URL: `/api/v1`
 | GET | `/pages/:id/posts` | Publik / token | Post milik satu halaman (`pages.id = post.pagesId`) |
 | POST | `/pages` | admin / editor | Membuat halaman |
 | PUT | `/pages/:id` | admin / editor | Memperbarui halaman (parsial) |
-| DELETE | `/pages/:id` | admin / editor | Menghapus halaman |
+| DELETE | `/pages/:id` | admin / editor | Menghapus halaman (soft delete: `presence = 0`, `slug` menjadi `delete-<id>-<YYYYMMDDHHmmss>`) |
 | GET | `/posts` | Publik / token | List post; `page`, `limit`, `search`, `status`, `pagesId`, `usersGroupId`, `category` |
 | GET | `/posts/:id` | Publik / token | Detail post |
 | POST | `/posts` | admin / editor | Membuat post |
@@ -433,7 +458,11 @@ dipertahankan untuk kompatibilitas URL lama `/p/<url>` dan boleh berisi segmen
 (`produk/unggulan`). Halaman dengan `ilock=1` tidak bisa diubah/dihapus (HTTP `423`) kecuali
 mengirim `{"ilock": 0}` untuk membuka kunci. `DELETE` mengembalikan `409` selama halaman masih
 memiliki sub-halaman **atau** masih memiliki post (`post.pagesId`), jadi pindahkan/hapus post
-terlebih dahulu.
+terlebih dahulu. `DELETE` hanya **soft delete**: baris tidak dibuang dari database, `presence`
+diubah menjadi `0` (halaman hilang dari situs publik, navigasi, daftar publik, dan `GET /pages/:id`
+untuk tamu) dan `slug` diganti menjadi `delete-<id>-<YYYYMMDDHHmmss>` (waktu lokal server) supaya
+slug aslinya bebas dipakai halaman baru. Karena `GET /pages` dengan token masih mengembalikan baris
+ber-`presence=0` secara default, daftar CMS di Angular selalu mengirim `?presence=1`.
 
 Catatan post (`post`): pengunjung hanya melihat post dengan `status=1`. User dengan token melihat
 semua dan boleh memakai `?status=0|1|all`, `?pagesId=<id halaman>`, `?usersGroupId=<id grup>`,
@@ -566,11 +595,28 @@ induknya, lalu paksa filter `pagesId` dari parameter (bukan dari query string).
 - `helmet` untuk header keamanan standar; CSP sengaja dinonaktifkan (`contentSecurityPolicy: false`)
   agar view bebas memuat aset dari CDN eksternal (Bootstrap, Quill, font, gambar, iframe).
   Bila CSP ingin diaktifkan lagi, atur allowlist-nya di `server.js`.
+- Pembingkaian iframe: `frameguard` helmet dimatikan (`frameguard: false`) dan penggantinya
+  diatur lewat `FRAME_ANCESTORS` di `.env` (`Content-Security-Policy: frame-ancestors ...`):
+  - `*` atau kosong (default) -> header CSP `frame-ancestors` **tidak** dikirim, sehingga
+    website boleh ditampilkan di `<iframe>` halaman luar mana pun, termasuk halaman lokal
+    `file://` (mis. `iframe.html` yang dibuka langsung dari file manager) maupun layar Home
+    CMS Angular (`http://localhost:4200`).
+  - daftar origin dipisah spasi (mis. `FRAME_ANCESTORS="'self' http://localhost:4200
+    https://cms.example.com"`) -> hanya origin itu yang boleh membingkai (disarankan untuk
+    production bila website hanya dipakai di dalam CMS).
+  - `none` -> `frame-ancestors 'none'` (tidak boleh dibingkai sama sekali).
+  Mode yang aktif dicetak saat start: `[APP] Iframe framing: ...`.
+  Catatan: untuk login di dalam iframe dari origin lintas-site (bukan `localhost`/CMS), set
+  `SESSION_COOKIE_SAMESITE=none` di `.env` (default `lax`) dan akses website lewat HTTPS (langsung
+  atau via reverse proxy + `TRUST_PROXY`); di HTTP biasa cookie otomatis jatuh ke `SameSite=Lax`
+  sehingga iframe lintas-site tampil sebagai tamu.
 - `cors`, limit ukuran body JSON/urlencoded (`1mb`).
 - Password di-hash dengan `bcryptjs` (10 salt rounds).
 - Autentikasi JWT untuk REST API + pembatasan role (`admin`, `editor`).
-- Login website memakai session (`express-session`): cookie `httpOnly`, `sameSite=lax`,
-  `secure` di production, session di-regenerate setelah login, `?next=` dibatasi ke path internal.
+- Login website memakai session (`express-session`): cookie `httpOnly`, `sameSite` dari
+  `SESSION_COOKIE_SAMESITE` (`lax` default, `none` untuk iframe lintas-site), `secure` di
+  production atau saat `sameSite=none`, session di-regenerate setelah login, `?next=` dibatasi ke
+  path internal.
 - Validasi input memakai `express-validator`.
 - Upload clipboard: hanya role `admin`/`editor`, field `image`, ukuran maksimal 5 MB, tipe gambar
   diverifikasi dari magic byte, nama file UUID (nama asli dari klien diabaikan), file disimpan

@@ -60,6 +60,32 @@ function pageViewExists(name, viewsDir = VIEWS_DIR) {
 }
 
 /**
+ * Daftar nama tema yang tersedia: semua file `themes/view/<name>.ejs` di root
+ * folder view. Subfolder (`partials/`, `auth/`, `error/`) tidak ikut karena
+ * `pages.themes` hanya bisa memilih satu file `themes/view/<name>.ejs`; nama
+ * yang tidak lolos SAFE_THEME (mis. mengandung spasi) juga dilewati supaya
+ * daftar ini sama dengan aturan `pageViewExists`.
+ *
+ * @param {string} [viewsDir] - folder view (default `server/themes/view`)
+ * @returns {string[]} nama tema terurut alfabetis, tanpa ekstensi `.ejs`
+ */
+function listPageViews(viewsDir = VIEWS_DIR) {
+  let entries;
+
+  try {
+    entries = fs.readdirSync(viewsDir, { withFileTypes: true });
+  } catch (error) {
+    return [];
+  }
+
+  return entries
+    .filter((entry) => entry.isFile() && entry.name.toLowerCase().endsWith('.ejs'))
+    .map((entry) => entry.name.slice(0, -4))
+    .filter((name) => SAFE_THEME.test(name))
+    .sort();
+}
+
+/**
  * Tentukan nama view (tanpa `.ejs`) untuk sebuah halaman.
  *
  * @param {unknown} theme - nilai `pages.themes`
@@ -245,6 +271,7 @@ module.exports = {
   CONTROLLERS_DIR,
   normalizeTheme,
   pageViewExists,
+  listPageViews,
   resolvePageView,
   themeControllerPath,
   loadThemeController,

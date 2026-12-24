@@ -11,4 +11,9 @@
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
 <link rel="stylesheet" href="/assets/style.css">
 <link rel="stylesheet" href="/system/styles/drag-and-drop.css">
+<%# Base URL REST API global untuk script browser dimuat dari URL /env.js (route di
+    server.js): isinya `const apiUrl = '/api/v1';` dan `window.apiUrl = apiUrl;`.
+    Script yang dimuat setelah ini bisa memakai `apiUrl` atau `window.apiUrl`,
+    contoh: fetch(`${window.apiUrl}/health`). %>
+<script src="/env.js"></script>
 

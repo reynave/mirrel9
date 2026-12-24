@@ -50,8 +50,9 @@ function navigationLocal(res) {
 
 /**
  * Public page from the first URL segment: `slug` first (new `/<slug>` URL),
- * then the legacy `url` column (`/p/<url>`). A page is publicly reachable only
- * when `status = 1` and `presence = 1`; otherwise 404.
+ * then the legacy `url` column (`/p/<url>`). A page is publicly reachable when
+ * `status` is not 0 (Visible or Unlisted) and `presence = 1`; otherwise 404.
+ * Unlisted pages are reachable by direct URL but excluded from list/navigation.
  *
  * @param {string} identifier - URL segment (leading/trailing slashes optional)
  * @returns {Promise<object>}
@@ -62,7 +63,7 @@ async function findPublicPage(identifier) {
     ? (await pageModel.findBySlug(key)) || (await pageModel.findByUrl(key))
     : null;
 
-  if (!page || page.status !== 1 || page.presence !== 1) {
+  if (!page || page.status === 0 || page.presence !== 1) {
     throw new HttpError(404, 'Halaman tidak ditemukan');
   }
 
@@ -334,7 +335,7 @@ const postDetail = asyncHandler(async (req, res) => {
   const locals = await postViewLocals(req, res, {
     title: cleanText(post.title),
     post,
-    page: page && page.status === 1 && page.presence === 1 ? page : null,
+    page: page && page.status !== 0 && page.presence === 1 ? page : null,
     related,
   });
 

@@ -31,7 +31,7 @@ An agent working here must keep all three layers consistent, secure, and predict
 | Auth | `jsonwebtoken` | ^9.0.3 | Bearer token, stateless |
 | Passwords | `bcryptjs` | ^3.0.3 | 10 salt rounds |
 | Validation | `express-validator` | ^7.3.2 | Rules live in `system/validation/*.validation.js`, result handled by `system/middleware/validate.middleware.js` |
-| Security | `helmet` ^8.2.0, `cors` ^2.8.6, `sanitize-html` ^2.18.2 | - | `helmet` security headers only; CSP intentionally disabled (`contentSecurityPolicy: false` in `server.js`) so views can load any external CDN (Bootstrap CSS, Quill CSS/JS, fonts, images, embed iframes) with no allowlist; no `<meta>` CSP in views |
+| Security | `helmet` ^8.2.0, `cors` ^2.8.6, `sanitize-html` ^2.18.2 | - | `helmet` security headers only; CSP intentionally disabled (`contentSecurityPolicy: false` in `server.js`) so views can load any external CDN (Bootstrap CSS, Quill CSS/JS, fonts, images, embed iframes) with no allowlist; no `<meta>` CSP in views. `frameguard: false` + `FRAME_ANCESTORS`-driven framing: `*`/empty (default) sends **no** `frame-ancestors` header so any outside page (including local `file://` pages, origin `null`) and the Angular CMS can embed the site in an `<iframe>`; an explicit origin list (e.g. `'self' http://localhost:4200`) sends `Content-Security-Policy: frame-ancestors <list>`, `none` sends `frame-ancestors 'none'` |
 | Config | `dotenv` | ^17.4.2 | Loaded by `server.js` and `system/database/setup.js` |
 | Upload | `multer` | ^2.2.0 | `memoryStorage` in `system/middleware/upload.middleware.js`, wired to `POST /api/v1/uploads/clipboard` (single field `image` + `tableName`/`tableField`/`tableId`, 5 MB, PNG/JPEG/GIF/WebP by magic bytes; inserts a `clipboard` row) for the Quill editor clipboard paste; see `public/upload/clipboard/README.md` |
 | Dev | `nodemon` | ^3.1.14 | `npm run dev` |
@@ -130,11 +130,28 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
     function.
 * EJS: `<%= %>` for any user data, `<%- %>` only for `include()` and already-sanitized
   `post.content`.
-* No Content Security Policy: `server.js` calls `helmet({ contentSecurityPolicy: false })`, so
+* No Content Security Policy: `server.js` calls
+  `helmet({ contentSecurityPolicy: false, frameguard: false })`, so
   views are free to load any external CDN (Bootstrap CSS in `partials/head.ejs`, Quill CSS/JS
   from jsDelivr, fonts, images, embed iframes). Keep `helmet` enabled for its other headers
-  (X-Content-Type-Options, X-Frame-Options, Referrer-Policy, HSTS, etc.) and never add a
+  (X-Content-Type-Options, Referrer-Policy, HSTS, etc.) and never add a
   `<meta>` CSP to a view.
+* Framing (`X-Frame-Options` replaced): the Angular CMS (`../mirrel9-cms-ng21`, dev server
+  `http://localhost:4200`) embeds the site in an `<iframe>` on its Home screen, and outside pages
+  (e.g. the root `iframe.html`, opened over `file://` or from any other origin) may embed it too.
+  `frameguard` is off and `server.js` reads `process.env.FRAME_ANCESTORS`:
+  * `*` or empty (default): **no** `Content-Security-Policy` header is sent, so every ancestor is
+    allowed — including a `file://` page (`null` origin, which CSP wildcard `*` cannot match).
+  * explicit list (`FRAME_ANCESTORS="'self' http://localhost:4200 https://cms.example.com"`):
+    `Content-Security-Policy: frame-ancestors <list>` is sent; only those origins may frame.
+  * `none`: `Content-Security-Policy: frame-ancestors 'none'`.
+  Only `frame-ancestors` (and only in the list/`none` modes) is sent — no other CSP directive — so
+  external CDNs stay allowed. The effective mode is logged at startup (`[APP] Iframe framing: ...`).
+  Session cookie options are computed per request by `getSessionCookieOptions(req)`: `SameSite`
+  comes from `SESSION_COOKIE_SAMESITE` (`lax` default, `strict`, `none`); with `none` the cookie is
+  `SameSite=None; Secure` only on HTTPS requests (`req.secure`; set `TRUST_PROXY` behind a TLS
+  proxy) so login works inside a cross-site iframe, and falls back to `SameSite=Lax` without
+  `Secure` on plain HTTP because `express-session` refuses to send a `Secure` cookie over HTTP.
 * Third-party assets are written directly as markup with pinned version + SRI `integrity`:
   Quill 2.0.3 CSS Snow (`quill.snow.css`), the Quill JS (`quill.js`),
   `<link rel="stylesheet" href="/system/styles/quill-editor-custom.css">` (widget classes from
@@ -207,23 +224,24 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 
 | Path | Responsibility | Touch it when... |
 | --- | --- | --- |
-| `server.js` | Bootstrap: dotenv, helmet, cors, body parsers, static, global view locals, routers, 404/error handlers, DB ping, graceful shutdown | changing global middleware, static config, startup/shutdown behavior |
+| `server.js` | Bootstrap: dotenv, helmet, cors, body parsers, static, global view locals, routers, 404/error handlers, DB ping, graceful shutdown. Also defines the global API base URL `const apiUrl = '/api/v1'` (same prefix as `router.use('/api/v1', apiRouter)` in `system/router/index.js`), registers `global.apiUrl`, mirrors it to `res.locals.apiUrl` (all EJS views), and serves it to browsers as `GET /env.js` (`application/javascript`, `Cache-Control: no-store`, body `const apiUrl = '/api/v1';` + `window.apiUrl = apiUrl;`), loaded by `themes/view/partials/head.ejs` via `<script src="/env.js"></script>` | changing global middleware, static config, startup/shutdown behavior, or the REST API base URL |
 | `system/router/index.js` | Mounts `/api/v1` and `/` | adding a whole new route group |
-| `system/router/api/index.js` | Mounts `/health`, `/auth`, `/pages`, `/posts`, `/widgets`, `/cms`, `/uploads` | adding a new API resource |
+| `system/router/api/index.js` | Mounts `/health`, `/auth`, `/pages`, `/posts`, `/widgets`, `/themes`, `/cms`, `/uploads` | adding a new API resource |
 | `system/router/web/index.js` | `/`, `/:pageSlug`, `/:pageSlug/:postSlug`, `/post`, `/post/:slug`, legacy `/p/:url` + `/artikel` redirects, mounts `loadSessionUser`, `loadNavigation`, and `auth.router.js` (before the catch-all) | adding a public page |
 | `system/router/web/auth.router.js` | `GET /login`, `POST /login`, `POST /logout`, `GET /akun` (session guard) | login/logout/session-protected page routes |
 | `system/validation/auth.validation.js` | `loginRules` for the website login form (read via `validationResult` in the web controller, not the 422 middleware) | login form validation |
-| `system/router/api/page.router.js` | The `/pages` routes only (`GET /`, `GET /:id/posts`, `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`), one line each, no validator chains inline | adding/changing a page route |
+| `system/router/api/page.router.js` | The `/pages` routes only (`GET /`, `GET /:id/posts`, `GET /:id/widgets`, `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`), one line each, no validator chains inline | adding/changing a page route |
 | `system/validation/page.validation.js` | `listRules`, `idRule`, `optionalFieldRules`, `createRules`, `updateRules` for `/pages` | changing page request validation |
 | `system/router/api/post.router.js` | The 5 `/posts` routes only, one line each, no validator chains inline | adding/changing a post route |
 | `system/validation/post.validation.js` | `listRules`, `idRule`, `optionalFieldRules`, `createRules`, `updateRules` for `/posts` | changing post request validation |
-| `system/router/api/widget.router.js` | The `/widgets` routes only (`POST /`, `PUT /sorting`); protected by `authenticateSessionOrToken` + `authorize('admin','editor')` | adding/changing a widget route |
-| `system/validation/widget.validation.js` | `optionalFieldRules`, `createRules` (`category` required, `title`/`href` optional text max 250, `pagesId`, `sorting`, `status`, `publishedDate`, `h1`..`h6`, `img`, `content`), `updateRules`, `sortingRules` (`category` required, non-empty `items` array of `{ id >= 1, sorting 0-32767 }`) for `/widgets` | changing widget request validation |
+| `system/router/api/widget.router.js` | The `/widgets` routes only (`POST /`, `GET /:id`, `PUT /sorting`, `PUT /:id`); protected by `authenticateSessionOrToken` + `authorize('admin','editor')`; `PUT /sorting` is declared before `PUT /:id` so "sorting" is not read as an id | adding/changing a widget route |
+| `system/router/api/theme.router.js` | The `/themes` routes only (`GET /` = template names for `pages.themes`); protected by `authenticateSessionOrToken` + `authorize('admin','editor')` | adding/changing a theme route |
+| `system/validation/widget.validation.js` | `idRule` (`:id` integer >= 1), `optionalFieldRules`, `createRules` (`category` required, `title`/`href` optional text max 250, `pagesId`, `sorting`, `status`, `publishedDate`, `h1`..`h6`, `img`, `content`), `updateRules`, `sortingRules` (`category` required, non-empty `items` array of `{ id >= 1, sorting 0-32767 }`) for `/widgets` | changing widget request validation |
 | `system/router/api/cms.router.js` | The `/cms` routes only (`GET /`, `GET /:table/:id`, `PUT /:table/:id`); all protected by `authenticateSessionOrToken` + `authorize('admin','editor')` | adding/changing a CMS editor route |
 | `system/router/api/upload.router.js` | The `/uploads` routes only (`POST /clipboard`); protected by `authenticateSessionOrToken` + `authorize('admin','editor')`; runs `uploadClipboardImage` (multer) -> `clipboardRules` -> `validate` -> `uploadController.clipboard` | adding/changing an editor upload route |
 | `system/validation/cms.validation.js` | `recordParamRules` (`:table` alias whitelist + numeric `:id`), `updateRules` (`content` required string, empty allowed) | changing CMS editor validation |
 | `system/validation/upload.validation.js` | `TABLE_NAMES` (`post`, `posts`, `widget`, `widgets`), `TABLE_FIELDS` (`content`), `clipboardRules` (multipart text fields `tableName`, optional `tableField`, integer `tableId` >= 1; runs after multer) | changing clipboard upload validation |
-| `system/controller/api/*` | JSON handlers (health, auth, page CRUD + page posts, post CRUD, `widget.controller.js` create + `updateSorting`, CMS content editor, `upload.controller.js` clipboard image upload + `clipboard` row insert) | API behavior changes |
+| `system/controller/api/*` | JSON handlers (health, auth, page CRUD + page posts/widgets, post CRUD, `widget.controller.js` create + detail + update + `updateSorting`, `theme.controller.js` `themes/view/*.ejs` name list, CMS content editor, `upload.controller.js` clipboard image upload + `clipboard` row insert) | API behavior changes |
 | `system/controller/web/*` | Built-in SSR handlers only: `web.controller.js` (landing `/`, page detail, legacy redirect, post list/detail) plus auth handlers (`auth.controller.js`) for login/logout/account. Do NOT add new custom page controllers here — custom variables go in `themes/controller/<view>.controller.js` | page data/locals changes |
 | `system/model/db.js` | Pool + `query`, `testConnection`, `closePool` | connection tuning only |
 | `system/model/user.model.js` | `findByEmail`, `findById`, `create`, `emailExists` | user queries |
@@ -235,7 +253,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/model/clipboard.model.js` | `create({ tableName, tableField, tableId, fileName, inputBy, updateBy })` (INSERT into `clipboard`, DB defaults for `publishedDate`/`presence`/`inputDate`/`updateDate`) and `findById` | clipboard upload log queries |
 | `system/middleware/auth.middleware.js` | `authenticate`, `authenticateSessionOrToken` (Bearer JWT or `req.session.user` from `/login`), `optionalAuthenticate`, `authorize(...roles)` | auth rules |
 | `system/middleware/upload.middleware.js` | `MAX_FILE_SIZE` (5 MB) and `uploadClipboardImage` (multer `memoryStorage`, single field `image`, image MIME filter for PNG/JPEG/GIF/WebP, multer `LIMIT_FILE_SIZE` -> `HttpError(413)`, wrong field/count/other -> `HttpError(400)`) | clipboard image upload rules |
-| `system/middleware/session.middleware.js` | `SESSION_COOKIE_NAME`, `DEFAULT_SESSION_EXPIRES_HOURS` (168), `getSessionExpiresHours()` (reads `SESSION_EXPIRES_HOURS`, hours), `getSessionMaxAgeMs()` (`cookie.maxAge`), `loadSessionUser` (`req.session.user` -> `res.locals.sessionUser`), `requireSessionUser` (redirect to `/login?next=`) | website login/session rules |
+| `system/middleware/session.middleware.js` | `SESSION_COOKIE_NAME`, `DEFAULT_SESSION_EXPIRES_HOURS` (168), `DEFAULT_SESSION_SAMESITE` (`lax`), `getSessionExpiresHours()` (reads `SESSION_EXPIRES_HOURS`, hours), `getSessionMaxAgeMs()` (`cookie.maxAge`), `getSessionSameSite()` (reads `SESSION_COOKIE_SAMESITE`: `lax`/`strict`/`none`, invalid -> `lax`), `getSessionCookieOptions(req)` (per-request `express-session`/`clearCookie` options: `lax`/`strict` -> `secure` only when `NODE_ENV=production`; `none` -> `SameSite=None; Secure` on HTTPS (`req.secure`) else fallback `SameSite=Lax` without `Secure`, since express-session drops Secure cookies over HTTP), `loadSessionUser` (`req.session.user` -> `res.locals.sessionUser`), `requireSessionUser` (redirect to `/login?next=`) | website login/session rules |
 | `system/middleware/navigation.middleware.js` | Loads visible pages (`findNavigation`) into `res.locals.navigationRows` (flat rows) + `res.locals.navigation` (tree); `getNavigationRows(res)` reuses them | menu behaviour |
 | `system/middleware/validate.middleware.js` | express-validator result -> `HttpError(422)` with `{ field, location, message }` | validation envelope |
 | `system/middleware/error.middleware.js` | 404 handler + centralized error mapping (JSON vs EJS) | error mapping |
@@ -248,7 +266,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/helper/post.js` | `post(key, options)` -> one post object or `null`; default key is a URL slug (exact slug, then `slugify(key)`); if missing, auto-inserts a default post with that slug (`title` = key, `h1` = title, `status` = 1, `pagesId` = 0). Numeric / `by: 'id'` -> `post.id` (read only), `by: 'category'` -> first matching category (read only), default `status = 1`, optional `pagesId`; DB error -> `null`. `post.all(options)` -> array of posts (`postModel.findAll`, default `status = 1`, DB error -> `[]`). Exposed as callable `context.post` (alias `context.helpers.post`) | theme controller post lookup/auto-insert |
 | `system/helper/widget.js` | `widgets(category = '', options = {})` -> array of active (`status = 1`) widget rows for that `category` (`WHERE category = ?`), ordered `sorting ASC, id ASC`; a non-empty category with no rows auto-inserts one default widget (`title` = category, `h1` = title, `status` = 1, `sorting` = 999) and returns it in the array; empty category = all active widgets; options `{ status, pagesId, login, table }` (`pagesId` also includes global widgets with `pagesId IS NULL`; `login: true` passes rows through `asLoginWidgets`, `table` sets the CMS editor alias); DB error -> `[]`. Exposed as callable `context.widgets` (alias `context.helpers.widgets`, `.all`) | theme controller widget lookup/auto-insert |
 | `system/helper/editor.js` | `EDITOR_FIELDS` = `content`, `title`, `h1`..`h6`; `CONTENTEDITABLE_FIELDS` = `title`, `h1`..`h6`; `POST_TABLE` = `posts`; `WIDGET_TABLE` = `widgets`; `renderEditorWidget(post, { field, table })` -> full-toolbar Quill widget HTML (locals `post`, `field`, `value`, `table`; `quill-editor.ejs`); `renderContentEditableWidget(post, { field, table })` -> inline contenteditable widget HTML (locals `post`, `field`, `value`, `table`; `contenteditable.ejs`); `asLogin(dataReturn)` -> theme controller locals for view/JSON: when `dataReturn.login` is true and `dataReturn.post` exists returns a copy with every editable field replaced by its widget markup (`post.content` -> Quill, `post.title`/`post.h1`..`h6` -> contenteditable, metadata table `posts`); `asLoginWidgets(widgets, { login, table })` -> same conversion for an array of widget rows (metadata table `widgets`, original array returned when `login` false / empty / render failure); never mutates the original rows, never throws. Registered as `global.asLogin` / `global.asLoginWidgets` in `server.js` and exposed as `context.asLogin` / `context.asLoginWidgets` / `context.helpers.editor.*` | login-gated editor widgets for post and widget fields |
-| `system/helper/theme.js` | `resolvePageView(theme, viewsDir)`, `DEFAULT_PAGE_VIEW`, `pageViewExists` (`pages.themes` -> view name); `applyThemeController(view, locals, context)` + `buildThemeContext(req, res)` for `themes/controller/<view>.controller.js` (context includes `getWidget(category, options)` = `widgets` + `asLoginWidgets` using `res.locals.login`) | page template resolution + theme controller loading |
+| `system/helper/theme.js` | `resolvePageView(theme, viewsDir)`, `DEFAULT_PAGE_VIEW`, `pageViewExists` (`pages.themes` -> view name), `listPageViews(viewsDir)` (sorted names of the top-level `themes/view/<name>.ejs` files that pass the safe-name rule; backs `GET /themes`); `applyThemeController(view, locals, context)` + `buildThemeContext(req, res)` for `themes/controller/<view>.controller.js` (context includes `getWidget(category, options)` = `widgets` + `asLoginWidgets` using `res.locals.login`) | page template resolution + theme controller loading |
 | `system/helper/request.js` | `wantsJsonData(req)` -> `true` when the web request has `?data=json` | JSON data mode for page routes + JSON 404/500 |
 | `system/helper/jwt.js` | `signToken`, `verifyToken`, `getExpiresIn` | token payload/expiry |
 | `system/helper/password.js` | `hashPassword`, `verifyPassword` (bcryptjs, 10 rounds) | password policy |
@@ -330,7 +348,10 @@ either implement the scripts or leave the scripts untouched and say so.
 | `JWT_EXPIRES_IN` | `7d` | token lifetime |
 | `SESSION_SECRET` | fallback string in `server.js` | `express-session` signing - **must** be set outside dev |
 | `SESSION_COOKIE_NAME` | `mirrel9.sid` | session cookie name (`system/middleware/session.middleware.js`) |
+| `SESSION_COOKIE_SAMESITE` | `lax` | session cookie `SameSite` (`lax` \| `strict` \| `none`, read by `getSessionSameSite()`; invalid -> `lax`). `none` yields `SameSite=None; Secure` on HTTPS (`req.secure`) so login works inside a cross-site `<iframe>`; plain HTTP falls back to `SameSite=Lax` (see `getSessionCookieOptions(req)`) |
+| `TRUST_PROXY` | unset | optional `app.set('trust proxy', ...)` value for a reverse proxy (`1` = one hop, `true`, `false`, or an Express trust-proxy string); needed so `req.secure` is `true` behind a TLS-terminating proxy and `SameSite=None; Secure` cookies are sent |
 | `SESSION_EXPIRES_HOURS` | `168` | website login session lifetime in **hours** (168 h = 7 days, keep aligned with `JWT_EXPIRES_IN=7d`); used for `express-session` `cookie.maxAge` in `server.js` via `getSessionMaxAgeMs()` |
+| `FRAME_ANCESTORS` | `*` (no `frame-ancestors` header) | which origins may embed the site in an `<iframe>` (`server.js`): `*`/empty = any origin including `file://`, space-separated origin list (e.g. `'self' http://localhost:4200 https://cms.example.com`) = `Content-Security-Policy: frame-ancestors <list>`, `none` = `frame-ancestors 'none'` |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@mirrel9.local` / `Admin#12345` | `system/database/setup.js` seed only |
 
 Demo credentials from `npm run db:setup`: `admin@mirrel9.local / Admin#12345` and
@@ -405,7 +426,7 @@ camelCase, so every identifier is wrapped in backticks in SQL.
 | `pagesId` | INT(6) | parent page id, `0` = root |
 | `ilock` | TINYINT(4) | `1` = locked: PUT/DELETE return 423, only `{"ilock": 0}` may unlock |
 | `landingPage` | TINYINT(4) | `1` = landing/home page flag |
-| `status` | INT(1) | `1` = active, `0` = inactive (guests never see `0`) |
+| `status` | INT(1) | `0` = Disable (404 publicly), `1` = Visible (public list, navigation, landing page, direct URL), `2` = Unlisted (excluded from lists/navigation/landing page but reachable by direct URL) |
 | `post` | INT(6) | numeric slot used by the template layer, default `0` |
 | `name` | VARCHAR(250) | required display name |
 | `slug` | VARCHAR(250) | **UNIQUE** public URL (`/<slug>`), generated from `name` or body `slug`, `-2`, `-3`, ... on collision |
@@ -539,8 +560,8 @@ Notes:
 
 ## 9. REST API contract (`/api/v1`)
 
-Auth header for protected routes: `Authorization: Bearer <token>`. `/widgets/*`, `/cms/*` and
-`/uploads/*` also accept the website session cookie from `POST /login` via
+Auth header for protected routes: `Authorization: Bearer <token>`. `/widgets/*`, `/themes/*`,
+`/cms/*` and `/uploads/*` also accept the website session cookie from `POST /login` via
 `authenticateSessionOrToken` (Bearer is checked first when present).
 
 | Method | Path | Access | Behavior / validation |
@@ -550,18 +571,22 @@ Auth header for protected routes: `Authorization: Bearer <token>`. `/widgets/*`,
 | POST | `/auth/login` | public | Returns `{ token, tokenType: 'Bearer', expiresIn, user }`; 401 on bad credentials |
 | GET | `/auth/me` | Bearer | Current profile (`req.user`) |
 | POST | `/auth/logout` | Bearer | Stateless; informs the client to drop the token |
-| GET | `/pages` | public / optional Bearer | `page` >= 1, `limit` 1-100 (default 10), `search` <= 100, `status`/`presence`/`landingPage` in `0\|1\|all`, `pagesId` >= 0 |
-| GET | `/pages/:id` | public / optional Bearer | Numeric `id`; inactive or hidden page is 404 for guests |
-| GET | `/pages/:id/posts` | public / optional Bearer | Posts of one page (`post.pagesId = :id`), forces `pagesId` from the path so query filters cannot widen it; `page`/`limit`/`search`/`status`; 404 when the page is inactive/hidden for guests |
-| POST | `/pages` | `admin`, `editor` | `name` required (<= 250); optional `slug`, `url`, `pagesId`, `themes`, `metadataDescription`, `metadataKeywords`, `metadataImage`, `sorting` 0-32767, `href`, `hrefTargetBlank`, `ilock`, `landingPage`, `status`, `presence`, `post` |
+| GET | `/pages` | public / optional Bearer | `page` >= 1, `limit` 1-100 (default 10), `search` <= 100, `status` in `0\|1\|2\|all` (page only), `presence`/`landingPage` in `0\|1\|all`, `pagesId` >= 0 |
+| GET | `/pages/:id` | public / optional Bearer | Numeric `id`; a Disable (0) or hidden page is 404 for guests (Unlisted stays reachable) |
+| GET | `/pages/:id/posts` | public / optional Bearer | Posts of one page (`post.pagesId = :id`), forces `pagesId` from the path so query filters cannot widen it; `page`/`limit`/`search`/`status`; 404 when the page is disabled/hidden for guests (Unlisted is allowed) |
+| GET | `/pages/:id/widgets` | public / optional Bearer | Widgets of one page (`widget.pagesId = :id`), forces `pagesId` from the path (exact match, so global `pagesId IS NULL` widgets are **not** included); `page`/`limit`/`search`/`status`/`category`; 404 when the page is disabled/hidden for guests (Unlisted is allowed); ordered `sorting ASC, id ASC` |
+| POST | `/pages` | `admin`, `editor` | `name` required (<= 250); optional `slug`, `url`, `pagesId`, `themes`, `metadataDescription`, `metadataKeywords`, `metadataImage`, `sorting` 0-32767, `href`, `hrefTargetBlank`, `ilock`, `landingPage`, `status` 0\|1\|2 (`0` Disable, `1` Visible, `2` Unlisted), `presence`, `post` |
 | PUT | `/pages/:id` | `admin`, `editor` | Partial update; empty body -> 400; locked -> 423 (except `{"ilock": 0}`); missing parent / self parent / cycle -> 422 |
-| DELETE | `/pages/:id` | `admin`, `editor` | 404 missing, 423 locked, 409 while the page still has children **or** posts |
+| DELETE | `/pages/:id` | `admin`, `editor` | Soft delete: row kept, `presence = 0`, `slug = delete-<id>-<YYYYMMDDHHmmss>`; 404 missing, 423 locked, 409 while the page still has children **or** posts |
+| GET | `/themes` | `admin`, `editor` (Bearer or session) | Names of the top-level `themes/view/<name>.ejs` templates for `pages.themes`, sorted, without `.ejs` (e.g. `["about","home","pages","posts"]`); subfolders (`partials/`, `auth/`, `error/`) and names failing `^[a-z0-9][a-z0-9_-]*$` (e.g. `posts copy.ejs`) are excluded; reads the folder on every request, no DB access |
 | GET | `/posts` | public / optional Bearer | `page` >= 1, `limit` 1-100 (default 10), `search` <= 100, `status` in `0\|1\|all`, `pagesId` / `usersGroupId` >= 0, `category` <= 250 |
 | GET | `/posts/:id` | public / optional Bearer | Numeric `id`; a `status = 0` post is 404 for guests |
 | POST | `/posts` | `admin`, `editor` | `title` required (<= 250); optional `slug`, `category`, `pagesId`, `usersGroupId`, `h1`-`h6`, `img`, `content`, `publishedDate`, `sorting` 0-32767, `status` |
 | PUT | `/posts/:id` | `admin`, `editor` | Partial update; empty body -> 400; missing `pagesId` -> 422; slug re-uniquified excluding itself |
 | DELETE | `/posts/:id` | `admin`, `editor` | 404 when missing |
 | POST | `/widgets` | `admin`, `editor` (Bearer or session) | `category` required (<= 250); optional `pagesId` (existing page or 0/null = global), `title`, `href`, `h1`-`h6`, `img`, `content`, `publishedDate`, `sorting` 0-32767, `status` 0/1; defaults `title` = `category`, `h1` = `title`, other text fields empty, `sorting` 999, `status` 1, `publishedDate` now; unknown `pagesId` -> 422 |
+| GET | `/widgets/:id` | `admin`, `editor` (Bearer or session) | Numeric `id` (`idRule`); one widget row with `pageSlug` (`null` for global widgets); missing -> 404 `Widget tidak ditemukan` (used by the CMS widget detail screen `/widgets/:id`) |
+| PUT | `/widgets/:id` | `admin`, `editor` (Bearer or session) | Partial update (only fields present in the body change); empty body -> 400; `category` (when sent) must be non-empty <= 250; unknown `pagesId` -> 422; optional `pagesId` (0 = global -> `NULL`), `title`, `href`, `h1`-`h6`, `img`, `content` (`cleanHtml`), `publishedDate`, `sorting`, `status`; missing id -> 404; also sets `updateBy`/`updateDate` |
 | PUT | `/widgets/sorting` | `admin`, `editor` (Bearer or session) | Body `{ category, items: [{ id, sorting }] }`: `category` required, `items` non-empty, `id` >= 1 unique, `sorting` 0-32767; `UPDATE widget SET sorting = CASE id ... WHERE category = ? AND id IN (...)`, also sets `updateBy`/`updateDate`; returns `{ category, items, updated }` |
 | GET | `/cms` | `admin`, `editor` (Bearer or session) | Supported CMS content tables and aliases (`post/posts`, `widget/widgets`, `label/labels`) |
 | GET | `/cms/:table/:id` | `admin`, `editor` (Bearer or session) | One record from a whitelisted CMS content table; unsupported table -> 422, missing id -> 404 |
@@ -572,17 +597,29 @@ Semantics worth remembering:
 
 * List visibility: guests are always forced to `status = 1` (page: `status = 1 AND presence = 1`).
   Authenticated callers may pass `?status=0`, `?status=1`, or `?status=all` (default for them
-  is `all`).
+  is `all`); pages also accept `?status=2` for Unlisted.
 * Limits: body parsers are capped at `1mb`; `limit` is capped at 100 in the API and 24 in views.
 
 Page endpoints (`/pages`, table `pages`):
 
-* Guests are forced to `status = 1 AND presence = 1` (query filters cannot widen it); an inactive
-  or hidden page is 404 for them. Authenticated callers see every page by default, and
-  `?status=all` / `?presence=all` / `?landingPage=all` mean "no filter".
-* Filters: `pagesId` (children of one page), `status`, `presence`, `landingPage` (`0|1|all`),
-  `search` (matches `name`, `slug`, or `url`), plus `page`/`limit`. Rows are ordered by
+* `pages.status` is a 3-state column: `0 = Disable` (404 publicly), `1 = Visible` (public list,
+  navigation, landing page, direct URL), `2 = Unlisted` (kept out of the public list, navigation,
+  and landing page, but still reachable by direct URL: `/<slug>`, `GET /pages/:id`,
+  `GET /pages/:id/posts`, `GET /pages/:id/widgets`).
+* Guests are forced to `status = 1 AND presence = 1` in the list (query filters cannot widen it);
+  a Disable (0) or hidden page is 404 for them, while Unlisted (2) is reachable by direct URL only.
+  Authenticated callers see every page by default, and `?status=all` / `?presence=all` /
+  `?landingPage=all` mean "no filter". That default includes soft-deleted rows (`presence = 0`), so
+  CMS lists that hide deleted pages must send `?presence=1`.
+* Filters: `pagesId` (children of one page), `status` (`0|1|2|all`), `presence`, `landingPage`
+  (`0|1|all`), `search` (matches `name`, `slug`, or `url`), plus `page`/`limit`. Rows are ordered by
   `sorting ASC, id ASC`.
+* Every row of `GET /pages` also carries `postsCount` (`post.pagesId = pages.id`) and `widgetsCount`
+  (`widget.pagesId = pages.id`; global widgets with `pagesId IS NULL` are never counted). The model
+  adds them as correlated subqueries in `page.model.findAll` (`COUNT_FIELDS`) and casts both to
+  `Number`, so the JSON holds plain numbers. Only the list includes them: `GET /pages/:id`, `POST`
+  and `PUT` still return the bare `pages` columns. The `widget` table has no index on `pagesId`, so
+  the widget count scans that (small) table once per row.
 * `slug` is the page's single-segment public URL (`/<slug>`). It comes from body `slug` or, when
   absent, from `name`: slugified and made unique with `-2`, `-3`, ... (`pages.slug` has a UNIQUE
   index, so duplicate values never reach MySQL). On PUT, omitting `slug` keeps the stored slug
@@ -593,9 +630,31 @@ Page endpoints (`/pages`, table `pages`):
   On PUT, omitting `url` keeps the stored URL untouched.
 * `inputBy`/`updateBy` come from the token; `updateDate` is refreshed on every successful PUT.
 * `ilock = 1` protects the row: PUT returns 423 unless the request only sends `{"ilock": 0}`
-  (unlock), DELETE always returns 423 while locked.
-* DELETE returns 409 while other pages still point at it through `pagesId` **or** while
-  `post.pagesId` still points at it (`postModel.countByPage`).
+  (unlock), DELETE always returns 423 while locked. This also applies to a status-only PUT
+  (`{"status": 0|1|2}`) used by the CMS status toggle.
+* DELETE is a **soft delete** (`pageModel.remove`): the row stays in the table, `presence` is set to
+  `0` and `slug` is renamed to `delete-<id>-<YYYYMMDDHHmmss>` (server local time, 14 digits, no `:`
+  because the slug validation pattern only allows letters, digits, spaces, `-`, `_`), `updateDate` is
+  refreshed. Effects: the page is 404/publicly unreachable (`/<slug>`, public list, navigation,
+  `GET /pages/:id` as guest) while the row with its content and posts stays in the database; the
+  original slug is released so a new page may reuse it; the renamed slug is never publicly reachable
+  because `presence = 0`. Because an authenticated `GET /pages` still returns the row by default, CMS
+  lists that hide deleted pages send `?presence=1` (the Angular CMS does this for the table and both
+  parent lists). A deleted row can be restored with `PUT /pages/:id { "presence": 1 }` (plus a fresh
+  `slug`); there is no hard-delete/purge endpoint.
+* DELETE returns 409 (and changes nothing) while other pages still point at it through `pagesId`
+  **or** while `post.pagesId` still points at it (`postModel.countByPage`).
+
+Theme endpoints (`/themes`, `pages.themes` template list):
+
+* `GET /api/v1/themes` lists the template names accepted by `pages.themes`: every top-level
+  `themes/view/<name>.ejs` file, without the extension, sorted alphabetically. Subfolders
+  (`partials/`, `auth/`, `error/`) and files whose name fails the safe-name rule
+  (`^[a-z0-9][a-z0-9_-]*$`, e.g. `posts copy.ejs`) are skipped, so the list matches what
+  `resolvePageView`/`pageViewExists` accept (`system/helper/theme.js` -> `listPageViews`).
+  The folder is read on every request (no cache), so a new or deleted `.ejs` shows up without a
+  restart. Protected by `authenticateSessionOrToken` + `authorize('admin','editor')`; it does not
+  touch the database. An empty `pages.themes` still means the default `themes/view/pages.ejs`.
 
 Post endpoints (`/posts`, table `post`):
 
@@ -612,6 +671,32 @@ Post endpoints (`/posts`, table `post`):
 * `publishedDate` accepts ISO 8601 or `YYYY-MM-DD HH:MM:SS` and is normalized to MySQL DATETIME
   (`dateStrings: true` keeps responses stable); it defaults to "now" on create.
 * `inputBy`/`updateBy` come from the token; `updateDate` is refreshed on every successful PUT.
+
+Widget endpoints (`/widgets` + `/pages/:id/widgets`, table `widget`):
+
+* `widget.router.js` holds `POST /`, `GET /:id`, `PUT /sorting`, and `PUT /:id` (all
+  `authenticateSessionOrToken` + `authorize('admin','editor')`); there is no `GET /widgets` list.
+  The read path used by the CMS list is
+  `GET /pages/:id/widgets` (`page.controller.widgets` -> `widgetModel.findAll({ pagesId: existing.id,
+  ... })`), mirroring `/pages/:id/posts`: the relation comes from the path, so `?pagesId=` cannot
+  widen it and global widgets (`widget.pagesId IS NULL`) never appear in that list.
+* `GET /widgets/:id` (`widgetController.detail`) returns one row (with `pageSlug`) or 404
+  `Widget tidak ditemukan`; `PUT /widgets/:id` (`widgetController.update`) is a partial update:
+  `collectUpdates()` maps only the fields present in the body (`category` must be non-empty,
+  `pagesId` 0 becomes `NULL` after checking the page exists, `publishedDate` ignores an empty
+  string, `content` goes through `cleanHtml`, `h1`-`h6`/`img` through `cleanText`), an empty body
+  -> 400, then `updateBy`/`updateDate` are set. `PUT /sorting` stays declared before `PUT /:id`
+  so `sorting` is not validated as an id. These two routes exist for the CMS widget detail screen
+  (`/widgets/:id`).
+* Guests are forced to `status = 1`; authenticated callers see every widget of the page by default
+  and `?status=all` means "no filter". Other filters: `category` (exact match), `search` (matches
+  `title` or `category`), plus `page`/`limit`. Rows are ordered `sorting ASC, id ASC` and every row
+  carries `pageSlug` (`pages.slug`, `null` for global widgets).
+* `widget.status` is `1` = active (what `context.widgets()` returns by default), `0` = inactive.
+* `formatDateTime()` in `widget.controller.js` builds the MySQL DATETIME from local date/time
+  components (same as `post.controller.js`) instead of `toISOString()`, so the wall-clock
+  `publishedDate` sent by the CMS is stored without a UTC shift on both `POST /widgets` and
+  `PUT /widgets/:id`.
 
 CMS editor endpoints (`/cms`, generic content update):
 
@@ -800,8 +885,9 @@ View rules:
   renders with `databaseError` instead of throwing.
 * Public lookups: pages by `slug` (`pageModel.findBySlug`, with `findByUrl` as the legacy
   fallback), posts by `:slug` (`postModel.findBySlug`); `/:pageSlug/:postSlug` passes
-  `{ pagesId }` so a post of another page is 404. Guests never see `status = 0` posts or inactive /
-  hidden pages. Route order matters: `/post`, `/artikel`, `/p/*`, `/login`, `/logout`, `/akun` are
+  `{ pagesId }` so a post of another page is 404. Guests never see `status = 0` posts or Disable (0)
+  / hidden pages; Unlisted (2) pages are reachable by direct URL but not listed in the navigation.
+  Route order matters: `/post`, `/artikel`, `/p/*`, `/login`, `/logout`, `/akun` are
   registered before the `/:pageSlug` catch-all, so those slugs are reserved.
 * `navbar.ejs` renders `login` (global Boolean from `server.js`) and `sessionUser` (set by
   `loadSessionUser`): a **Masuk** ("Sign in") link for guests, or the user name + a `POST /logout` form when
@@ -816,7 +902,8 @@ View rules:
   `system/public/` and are served at `/system/...` (guests get `404`), except the public
   `/system/styles/drag-and-drop.css` linked from `themes/view/partials/head.ejs`. E.g.
   `/system/js/cms-editor.js` initialises Quill for `posts.ejs`. CSP is disabled in
-  `server.js` (`helmet({ contentSecurityPolicy: false })`) so views can use external CDNs freely;
+  `server.js` (`helmet({ contentSecurityPolicy: false, frameguard: false })`, plus a
+  `frame-ancestors`-only CSP header for the CMS iframe) so views can use external CDNs freely;
   `themes/view/posts.ejs` includes `system/view/admin/partials/cms-footer.ejs`, which holds the
   pinned Quill CSS + JS CDN tags (version + SRI) and the init tag; offline copies may be vendored
   under `public/assets/vendor/`.
@@ -989,10 +1076,12 @@ Additional checks when relevant:
 - [ ] Post HTML goes through `cleanHtml`; plain text through `cleanText`.
 - [ ] EJS output uses `<%= %>` unless content is sanitized/trusted (`post.content`, editor fields rendered by `asLogin`, includes).
 - [ ] Auth rules unchanged on protected routes: `authenticate` + `authorize('admin','editor')`.
-- [ ] Unpublished posts (`status = 0`) and inactive/hidden pages stay invisible to guests (API and web).
+- [ ] Unpublished posts (`status = 0`) and Disable (0) / hidden pages stay invisible to guests (API and web); Unlisted (`status = 2`) pages stay out of lists and navigation but remain reachable by direct URL.
 - [ ] No secrets in code, logs, commits, or docs. `.env` stays git-ignored.
 - [ ] `helmet` stays enabled for its other headers, CSP stays intentionally off
-  (`contentSecurityPolicy: false` in `server.js`; no `<meta>` CSP in views), and third-party
+  (`contentSecurityPolicy: false` in `server.js`; only `frame-ancestors`, from `FRAME_ANCESTORS`
+  — sent only when it is an origin list or `none`, default `*`/empty sends no CSP header;
+  no `<meta>` CSP in views), and third-party
   `<script>`/`<link>` tags are written directly with a pinned version + SRI `integrity`
   (currently Quill 2.0.3 in `system/view/admin/partials/cms-footer.ejs`) or vendored
   in `public/assets/vendor/`.
@@ -1023,10 +1112,10 @@ Additional checks when relevant:
 | Empty post list but no error | no `status = 1` rows yet | create a published post via API or run `npm run db:setup` |
 | Unpublished post 404 although it exists | guest request or web route | expected; authenticate / set `status = 1` |
 | `/p/<url>` always 404 | `pages.url` differs from the requested path, or the page is `status = 0` / `presence = 0` | `/p/<url>` now 301-redirects to `/<slug>`; check `SELECT id,slug,url,status,presence FROM pages` and open `/<slug>` |
-| `/<slug>` 404 although the row exists | the page is `status = 0` or `presence = 0`, or the slug is NULL | set `status = 1`, `presence = 1`, and fill `pages.slug` (`npm run db:setup` adds the column/index) |
+| `/<slug>` 404 although the row exists | the page is `status = 0` (Disable) or `presence = 0`, or the slug is NULL | set `status = 1` (or `2` for Unlisted), `presence = 1`, and fill `pages.slug` (`npm run db:setup` adds the column/index) |
 | A page's slug never resolves | slug collides with a reserved route (`post`, `artikel`, `p`, `login`, `logout`, `akun`, `install`, `api`, `assets`) | choose another slug; reserved paths are matched by earlier routes |
 | `POST /login` always `401` with the demo credentials | the database was seeded with other `ADMIN_EMAIL` / `ADMIN_PASSWORD` values, or the user row was changed | `SELECT id,email,role FROM users`; re-seed (`npm run db:setup`) or update the password through the API |
-| Logged in, but the next request is a guest again | cookie not sent: `NODE_ENV=production` sets `secure: true` while testing over plain HTTP, or the browser blocks the cookie | test over `http://` with `NODE_ENV` unset, or serve HTTPS in production |
+| Logged in, but the next request is a guest again | cookie not sent: `NODE_ENV=production` forces `secure: true` on plain HTTP, the request is a cross-site iframe while the cookie is `SameSite=Lax` (default, or the HTTP fallback of `SESSION_COOKIE_SAMESITE=none`), or the browser blocks third-party cookies | serve HTTPS (behind a TLS proxy set `TRUST_PROXY`), set `SESSION_COOKIE_SAMESITE=none`, or allow cookies in the iframe |
 | Session disappears after a restart | default `MemoryStore` is in-process only | expected in development; use a persistent store (e.g. `express-mysql-session`) for production |
 | `/login` renders the 404 page or a page slug | auth router not mounted before the `/:pageSlug` catch-all | keep `router.use('/', authRouter)` above `router.get('/:pageSlug', ...)` in `system/router/web/index.js` |
 | `sessionUser is not defined` in a view | view rendered outside the web router (e.g. an error page) | guard with `typeof sessionUser !== 'undefined'` as `partials/navbar.ejs` does |
@@ -1036,6 +1125,7 @@ Additional checks when relevant:
 | UTF-8 characters look broken in SQL output | DB/table charset mismatch | keep `utf8mb4` / `utf8mb4_general_ci` as in `schema.sql` |
 | Quill on `/post/:slug` does not render (console: `Quill is not defined` / `Failed to find a valid digest` / toolbar unstyled) | script order broken (`cms-editor.js` before Quill), a CDN file 404s, an SRI `integrity` hash no longer matches the pinned CDN file, the `system/view/admin/partials/cms-footer.ejs` include or the `[data-mirrel-editor]` holder (from `system/view/admin/partials/quill-editor.ejs` rendered by `asLogin`) is missing, the CSS Snow link is missing from `cms-footer.ejs`, or the page is list mode (`post` local is null so the editor section is not rendered) | include `cms-footer.ejs` at the end of `<body>` only when `login` is true, keep the Quill `<script>` before `/system/js/cms-editor.js` in `cms-footer.ejs`, update URL/version + `integrity` together, open a detail URL such as `/post/<slug>` for the Quill widget, and verify `post.title`/`post.h1`..`h6` come from `asLogin` (`contenteditable.ejs`, `[data-mirrel-contenteditable]`) rather than theme-written markup |
 | An external CDN asset (Bootstrap CSS, font, iframe) is blocked | a CSP was re-enabled (`Content-Security-Policy` header present) or an `http://` asset is loaded on an HTTPS page | keep `helmet({ contentSecurityPolicy: false })` in `server.js` (or allowlist the URL if you re-enable CSP) and use `https://` URLs |
+| An iframe (CMS Home screen, root `iframe.html`, or any outside page) shows "refused to connect" / "frame-ancestors" in the console | `frameguard` is back on (`X-Frame-Options: SAMEORIGIN`) or `FRAME_ANCESTORS` is an origin list that does not include the embedding origin (a `file://` page has `null` origin and never matches a list or `*`) | keep `frameguard: false` in `server.js`; set `FRAME_ANCESTORS=*` (or empty) to allow every ancestor, or add the embedding origin (dev CMS: `http://localhost:4200`) to the list; check the `[APP] Iframe framing: ...` startup log |
 | `npm install` / `node server.js` prints `EBADENGINE` or fails on `sanitize-html` | Node is older than 22.12.0; the installed `sanitize-html` 2.18.2 declares `engines.node >= 22.12.0` (`package.json` has no `engines` field, so npm only warns) | install Node 22.12+ (22 LTS or 24 LTS) and check `node -v` |
 | Theme CSS/JS change is not visible in the browser | `public/` static files are cached for 1 hour (`maxAge: '1h'`); only `/system` uses `maxAge: 0` | hard reload (Ctrl+F5) or append `?v=<n>` to the asset URL in the view |
 | Saved content lost its wrapper markup (`div`, `class`) or an `<iframe>` disappeared | `cleanHtml()` allowlist strips those tags/attributes on save (`system/helper/sanitize.js`) | keep layout markup in the EJS view; see `agent-cms.md` section 8.4 |

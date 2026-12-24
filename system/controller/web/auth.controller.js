@@ -2,7 +2,7 @@ const { validationResult } = require('express-validator');
 const asyncHandler = require('../../helper/asyncHandler');
 const userModel = require('../../model/user.model');
 const { verifyPassword } = require('../../helper/password');
-const { SESSION_COOKIE_NAME } = require('../../middleware/session.middleware');
+const { SESSION_COOKIE_NAME, getSessionCookieOptions } = require('../../middleware/session.middleware');
 
 const LOGIN_VIEW = 'auth/login';
 
@@ -168,7 +168,10 @@ function logout(req, res, next) {
   return req.session.destroy((error) => {
     if (error) return next(error);
 
-    res.clearCookie(SESSION_COOKIE_NAME, { path: '/' });
+    // Atribut sama dengan cookie session (secure/sameSite, tanpa maxAge) supaya
+    // browser mau menghapus cookie juga saat logout dari dalam <iframe> lintas-site.
+    const { maxAge, ...cookieOptions } = getSessionCookieOptions(req);
+    res.clearCookie(SESSION_COOKIE_NAME, cookieOptions);
     return res.redirect('/login?logout=1');
   });
 }

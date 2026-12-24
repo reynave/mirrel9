@@ -837,8 +837,12 @@ what `posts` receives in `renderPage` (and it can be fetched again through `cont
 ### 10.4 Updating page data
 
 - `PUT /api/v1/pages/:id` (partial; e.g. change `themes` or `landingPage`) - needs an admin/editor token.
-- `DELETE /api/v1/pages/:id` answers `409` when the page still has sub-pages or posts; move/delete the
-  posts first. A page with `ilock = 1` cannot be changed/deleted (`423`) unless you send `{"ilock":0}`.
+- `DELETE /api/v1/pages/:id` is a **soft delete**: the row is kept, `presence` becomes `0` and `slug`
+  becomes `delete-<id>-<YYYYMMDDHHmmss>` (the page is gone from the website, navigation and public
+  list, and the original slug is free again). It answers `409` (nothing changed) when the page still
+  has sub-pages or posts; move/delete the posts first. A page with `ilock = 1` cannot be
+  changed/deleted (`423`) unless you send `{"ilock":0}`. Restore a deleted row with
+  `PUT /api/v1/pages/:id {"presence":1,"slug":"<slug baru>"}`.
 - To change only the HTML content (no other fields), use `PUT /api/v1/cms/:table/:id` with body
   `{"content":"<p>...</p>"}` (optionally `{"field":"title"}` for `post` `title`/`h1`..`h6`); `table`
   may be `posts`, `widgets`, or `labels`. This endpoint accepts the web login session (`POST /login`)

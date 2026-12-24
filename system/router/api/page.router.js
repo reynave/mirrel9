@@ -10,6 +10,8 @@ const router = express.Router();
 router.get('/', optionalAuthenticate, listRules, validate, pageController.list);
 // Konten milik satu halaman (relasi pages.id = post.pagesId, 1 to many)
 router.get('/:id/posts', optionalAuthenticate, idRule, listRules, validate, pageController.posts);
+// Widget milik satu halaman (relasi pages.id = widget.pagesId, 1 to many)
+router.get('/:id/widgets', optionalAuthenticate, idRule, listRules, validate, pageController.widgets);
 router.get('/:id', optionalAuthenticate, idRule, validate, pageController.detail);
 
 // Tulis (admin, editor)

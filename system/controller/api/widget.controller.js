@@ -72,6 +72,9 @@ function normalizeText(value, field, maxLength = TEXT_MAX) {
 
 /**
  * Mengubah nilai tanggal menjadi format MySQL DATETIME (YYYY-MM-DD HH:MM:SS).
+ * Komponen tanggal/jam lokal dipakai (bukan `toISOString()` yang menggeser ke UTC)
+ * supaya nilai DATETIME yang dikirim CMS tersimpan apa adanya, sama seperti
+ * `formatDateTime()` di post.controller.js.
  *
  * @param {unknown} value
  * @returns {string}
@@ -83,7 +86,10 @@ function formatDateTime(value) {
     throw new HttpError(422, 'publishedDate harus tanggal yang valid');
   }
 
-  return date.toISOString().slice(0, 19).replace('T', ' ');
+  const pad = (part) => String(part).padStart(2, '0');
+  const day = `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+  const time = `${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+  return `${day} ${time}`;
 }
 
 /**
@@ -200,4 +206,106 @@ const updateSorting = asyncHandler(async (req, res) => {
   return success(res, { category, items, updated }, 'Urutan widget berhasil disimpan');
 });
 
-module.exports = { create, updateSorting };
+/**
+ * Kumpulkan kolom yang dikirim di body PUT supaya partial update tidak menimpa
+ * field yang tidak disebut client (sama dengan `collectUpdates()` di
+ * post.controller.js).
+ *
+ * @param {object} body
+ * @param {object} existing
+ * @returns {Promise<object>}
+ */
+async function collectUpdates(body, existing) {
+  const updates = {};
+
+  if (body.category !== undefined) {
+    const category = normalizeText(body.category, 'category');
+    if (!category) {
+      throw new HttpError(422, 'Kategori widget wajib diisi');
+    }
+    updates.category = category;
+  }
+
+  if (body.title !== undefined) {
+    updates.title = normalizeText(body.title, 'title');
+  }
+
+  if (body.href !== undefined) {
+    updates.href = normalizeText(body.href, 'href');
+  }
+
+  if (body.pagesId !== undefined) {
+    const pagesId = normalizeInteger(body.pagesId, 'pagesId', { min: 0, fallback: 0 });
+    await assertPageExists(pagesId);
+    // `pagesId` 0 berarti widget global (kolom `widget.pagesId` = NULL).
+    updates.pagesId = pagesId || null;
+  }
+
+  if (body.sorting !== undefined) {
+    updates.sorting = normalizeInteger(body.sorting, 'sorting', {
+      min: 0,
+      max: SORTING_MAX,
+      fallback: existing.sorting,
+    });
+  }
+
+  if (body.status !== undefined) {
+    updates.status = normalizeFlag(body.status, 'status', existing.status);
+  }
+
+  if (body.publishedDate !== undefined && body.publishedDate !== '') {
+    updates.publishedDate = formatDateTime(body.publishedDate);
+  }
+
+  if (body.content !== undefined) {
+    updates.content = cleanHtml(body.content);
+  }
+
+  LONG_TEXT_FIELDS.forEach((field) => {
+    if (body[field] !== undefined) {
+      updates[field] = cleanText(body[field]);
+    }
+  });
+
+  return updates;
+}
+
+/**
+ * GET /api/v1/widgets/:id
+ * Detail satu widget (butuh role admin/editor) untuk layar edit CMS.
+ */
+const detail = asyncHandler(async (req, res) => {
+  const widget = await widgetModel.findById(req.params.id);
+
+  if (!widget) {
+    throw new HttpError(404, 'Widget tidak ditemukan');
+  }
+
+  return success(res, widget, 'Detail widget');
+});
+
+/**
+ * PUT /api/v1/widgets/:id (role admin/editor)
+ * Partial update: hanya field yang ada di body yang diubah.
+ */
+const update = asyncHandler(async (req, res) => {
+  const existing = await widgetModel.findById(req.params.id);
+  if (!existing) {
+    throw new HttpError(404, 'Widget tidak ditemukan');
+  }
+
+  const updates = await collectUpdates(req.body, existing);
+
+  if (!Object.keys(updates).length) {
+    throw new HttpError(400, 'Tidak ada data yang dikirim untuk diperbarui');
+  }
+
+  updates.updateBy = req.user.id;
+  updates.updateDate = new Date();
+
+  const widget = await widgetModel.update(existing.id, updates);
+
+  return success(res, widget, 'Widget berhasil diperbarui');
+});
+
+module.exports = { create, detail, update, updateSorting };

@@ -6,10 +6,20 @@ const { body, param, query } = require('express-validator');
  * urutan middleware (lihat konvensi di doc/agent-server.md).
  */
 
-/** Flag kolom 0/1: ilock, landingPage, status, presence, hrefTargetBlank. */
+/** Flag kolom 0/1: ilock, landingPage, presence, hrefTargetBlank. */
 const flagRule = (field) => body(field)
   .optional()
   .isIn([0, 1, '0', '1']).withMessage(`${field} harus 0 atau 1`)
+  .toInt();
+
+/**
+ * Status halaman 3 nilai: 0 = Disable, 1 = Visible, 2 = Unlisted.
+ * Dipisah dari flagRule karena `pages.status` punya tiga keadaan.
+ */
+const statusRule = (field) => body(field)
+  .optional()
+  .isIn([0, 1, 2, '0', '1', '2'])
+  .withMessage(`${field} harus 0 (Disable), 1 (Visible), atau 2 (Unlisted)`)
   .toInt();
 
 /** Kolom teks varchar(250) yang dibersihkan dari HTML oleh controller. */
@@ -23,7 +33,7 @@ const textRule = (field) => body(field)
 const listRules = [
   query('page').optional().isInt({ min: 1 }).withMessage('Page minimal 1').toInt(),
   query('limit').optional().isInt({ min: 1, max: 100 }).withMessage('Limit antara 1-100').toInt(),
-  query('status').optional().isIn(['0', '1', 'all']).withMessage("Status harus '0', '1', atau 'all'"),
+  query('status').optional().isIn(['0', '1', '2', 'all']).withMessage("Status harus '0', '1', '2', atau 'all'"),
   query('presence').optional().isIn(['0', '1', 'all']).withMessage("Presence harus '0', '1', atau 'all'"),
   query('landingPage').optional().isIn(['0', '1', 'all']).withMessage("landingPage harus '0', '1', atau 'all'"),
   query('pagesId').optional().isInt({ min: 0 }).withMessage('pagesId harus angka >= 0').toInt(),
@@ -52,7 +62,7 @@ const optionalFieldRules = [
   body('sorting').optional().isInt({ min: 0, max: 32767 }).withMessage('sorting harus angka 0-32767').toInt(),
   flagRule('ilock'),
   flagRule('landingPage'),
-  flagRule('status'),
+  statusRule('status'),
   flagRule('presence'),
   flagRule('hrefTargetBlank'),
   textRule('themes'),

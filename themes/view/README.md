@@ -45,6 +45,11 @@ Key points:
 - View name = `pages.themes` normalized (`trim().toLowerCase()`, safe name
   `^[a-z0-9][a-z0-9_-]*$`, file `themes/view/<name>.ejs`). Unsafe/missing -> `pages.ejs`
   + warning. The same name selects the theme controller.
+- `GET /api/v1/themes` (admin/editor, Bearer or session) returns the same top-level view names
+  in alphabetical order without `.ejs` (`["about","home","pages","posts"]`); it backs the CMS
+  Themes select. Subfolders (`partials/`, `auth/`, `error/`) and names that fail the safe-name
+  rule (e.g. `posts copy.ejs`) are not listed, so only add a top-level `<name>.ejs` file when a
+  new selectable page template is wanted.
 - Route -> locals builder: `/` and `/<slug>` use `renderPage`; `/post`, `/post/:slug`,
   `/<pageSlug>/<postSlug>` use `postViewLocals`; the `/` fallback builds its own 4 keys.
 - Outside `NODE_ENV=production`, controller files and EJS templates are reloaded on every

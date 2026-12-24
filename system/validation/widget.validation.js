@@ -1,4 +1,4 @@
-const { body } = require('express-validator');
+const { body, param } = require('express-validator');
 
 /**
  * Aturan validasi untuk endpoint /api/v1/widgets.
@@ -48,6 +48,11 @@ const optionalFieldRules = [
   body('content').optional().isString().withMessage('content harus berupa teks'),
 ];
 
+/** Param :id untuk endpoint detail dan update widget. */
+const idRule = [
+  param('id').isInt({ min: 1 }).withMessage('ID widget harus berupa angka').toInt(),
+];
+
 /** POST /api/v1/widgets - category wajib, sisanya opsional. */
 const createRules = [
   body('category')
@@ -90,6 +95,7 @@ const sortingRules = [
 ];
 
 module.exports = {
+  idRule,
   optionalFieldRules,
   createRules,
   updateRules,

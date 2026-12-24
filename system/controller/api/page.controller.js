@@ -2,6 +2,7 @@ const asyncHandler = require('../../helper/asyncHandler');
 const HttpError = require('../../helper/httpError');
 const pageModel = require('../../model/page.model');
 const postModel = require('../../model/post.model');
+const widgetModel = require('../../model/widget.model');
 const { cleanText } = require('../../helper/sanitize');
 const { slugify } = require('../../helper/slug');
 const { getPagination, buildMeta } = require('../../helper/pagination');
@@ -35,6 +36,24 @@ function normalizeFlag(value, field, fallback) {
   if (value === 0 || value === '0' || value === false || value === 'false') return 0;
 
   throw new HttpError(422, `${field} harus 0 atau 1`);
+}
+
+/**
+ * Normalize the three-state page status: 0 = Disable, 1 = Visible, 2 = Unlisted.
+ * Kept separate from normalizeFlag because `pages.status` is not a boolean flag.
+ *
+ * @param {*} value
+ * @param {string} field - field name used in the error message
+ * @param {number|null} fallback - value used when the field is not sent
+ * @returns {number|null} 0, 1, or 2
+ */
+function normalizeStatus(value, field, fallback) {
+  if (value === undefined || value === null || value === '') return fallback;
+
+  const parsed = Number(value);
+  if (parsed === 0 || parsed === 1 || parsed === 2) return parsed;
+
+  throw new HttpError(422, `${field} harus 0 (Disable), 1 (Visible), atau 2 (Unlisted)`);
 }
 
 /**
@@ -172,6 +191,18 @@ function parseOptionalFlag(value) {
 }
 
 /**
+ * Read the optional `status` filter (0, 1, 2) from the query string.
+ * "all", empty value, or missing value means "no filter".
+ *
+ * @param {*} value
+ * @returns {number|null}
+ */
+function parseOptionalStatus(value) {
+  if (value === undefined || value === null || value === '' || value === 'all') return null;
+  return normalizeStatus(value, 'filter status', null);
+}
+
+/**
  * Read the optional pagesId filter from the query string.
  *
  * @param {*} value
@@ -231,7 +262,7 @@ async function collectUpdates(body, existing) {
   }
 
   if (body.status !== undefined) {
-    updates.status = normalizeFlag(body.status, 'status', existing.status);
+    updates.status = normalizeStatus(body.status, 'status', existing.status);
   }
 
   if (body.presence !== undefined) {
@@ -269,7 +300,8 @@ async function collectUpdates(body, existing) {
 
 /**
  * GET /api/v1/pages
- * Public: only active (status = 1) and visible (presence = 1) pages.
+ * Public: only visible pages (`status = 1`, `presence = 1`); Unlisted (2) and
+ * Disable (0) pages stay out of the list.
  * Logged in: every page, with optional filters.
  *
  * Query: page, limit, search, status, presence, landingPage, pagesId
@@ -278,7 +310,7 @@ const list = asyncHandler(async (req, res) => {
   const { page, limit, offset } = getPagination(req.query, { defaultLimit: 10, maxLimit: 100 });
   const search = cleanText(req.query.search || '');
 
-  const status = req.user ? parseOptionalFlag(req.query.status) : 1;
+  const status = req.user ? parseOptionalStatus(req.query.status) : 1;
   const presence = req.user ? parseOptionalFlag(req.query.presence) : 1;
   const landingPage = parseOptionalFlag(req.query.landingPage);
   const pagesId = parseOptionalParent(req.query.pagesId);
@@ -304,8 +336,9 @@ const detail = asyncHandler(async (req, res) => {
 
   if (!page) throw new HttpError(404, 'Halaman tidak ditemukan');
 
-  // Guests must not see inactive or hidden pages.
-  if (!req.user && (page.status !== 1 || page.presence !== 1)) {
+  // Guests must not see disabled or hidden pages. Unlisted (status = 2) pages
+  // stay reachable by direct URL, they are only kept out of the lists.
+  if (!req.user && (page.status === 0 || page.presence !== 1)) {
     throw new HttpError(404, 'Halaman tidak ditemukan');
   }
 
@@ -325,8 +358,8 @@ const posts = asyncHandler(async (req, res) => {
 
   if (!existing) throw new HttpError(404, 'Halaman tidak ditemukan');
 
-  // Guests must not see posts of inactive or hidden pages.
-  if (!req.user && (existing.status !== 1 || existing.presence !== 1)) {
+  // Guests must not see posts of disabled or hidden pages (Unlisted is allowed).
+  if (!req.user && (existing.status === 0 || existing.presence !== 1)) {
     throw new HttpError(404, 'Halaman tidak ditemukan');
   }
 
@@ -350,6 +383,43 @@ const posts = asyncHandler(async (req, res) => {
 });
 
 /**
+ * GET /api/v1/pages/:id/widgets
+ * Widget milik satu halaman (relasi `pages.id = widget.pagesId`, 1 to many).
+ * Relasinya harus sama persis, jadi widget global (`widget.pagesId IS NULL`)
+ * tidak ikut di daftar ini.
+ * Public: only active widgets (status = 1) of active & visible pages.
+ * Logged in: every widget of the page, with optional filters.
+ *
+ * Query: page, limit, search, status, category
+ */
+const widgets = asyncHandler(async (req, res) => {
+  const existing = await pageModel.findById(req.params.id);
+
+  if (!existing) throw new HttpError(404, 'Halaman tidak ditemukan');
+
+  // Guests must not see widgets of disabled or hidden pages (Unlisted is allowed).
+  if (!req.user && (existing.status === 0 || existing.presence !== 1)) {
+    throw new HttpError(404, 'Halaman tidak ditemukan');
+  }
+
+  const { page, limit, offset } = getPagination(req.query, { defaultLimit: 10, maxLimit: 100 });
+  const search = cleanText(req.query.search || '');
+  const category = normalizeText(req.query.category || '');
+  const status = req.user ? parseOptionalFlag(req.query.status) : 1;
+
+  const { rows, total } = await widgetModel.findAll({
+    limit,
+    offset,
+    status,
+    pagesId: existing.id,
+    category,
+    search,
+  });
+
+  return success(res, rows, 'Daftar widget halaman', buildMeta({ page, limit, total }));
+});
+
+/**
  * POST /api/v1/pages (role admin/editor)
  * Body: { name, url?, pagesId?, themes?, metadataDescription?, metadataKeywords?,
  *         metadataImage?, sorting?, href?, hrefTargetBlank?, ilock?, landingPage?,
@@ -365,7 +435,7 @@ const create = asyncHandler(async (req, res) => {
     pagesId,
     ilock: normalizeFlag(req.body.ilock, 'ilock', 0),
     landingPage: normalizeFlag(req.body.landingPage, 'landingPage', 0),
-    status: normalizeFlag(req.body.status, 'status', 1),
+    status: normalizeStatus(req.body.status, 'status', 1),
     post: normalizeInteger(req.body.post, 'post', { min: 0, fallback: 0 }),
     name,
     slug: await resolveSlug(req.body.slug, name),
@@ -424,7 +494,9 @@ const update = asyncHandler(async (req, res) => {
 
 /**
  * DELETE /api/v1/pages/:id (role admin/editor)
- * Locked pages and pages that still have children cannot be deleted.
+ * Soft delete: the row is kept, `presence` becomes 0 and `slug` becomes
+ * `delete-<id>-<YYYYMMDDHHmmss>` so the original slug can be reused.
+ * Locked pages and pages that still have children/posts cannot be deleted.
  */
 const remove = asyncHandler(async (req, res) => {
   const existing = await pageModel.findById(req.params.id);
@@ -451,4 +523,4 @@ const remove = asyncHandler(async (req, res) => {
   return success(res, null, 'Halaman berhasil dihapus');
 });
 
-module.exports = { list, detail, posts, create, update, remove };
+module.exports = { list, detail, posts, widgets, create, update, remove };

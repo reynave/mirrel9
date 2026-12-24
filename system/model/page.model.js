@@ -22,6 +22,19 @@ const quote = (column) => `\`${column}\``;
 
 const SELECT_FIELDS = COLUMNS.map((column) => `p.${quote(column)}`).join(',\n  ');
 
+/**
+ * Kolom hitungan untuk daftar halaman: jumlah post (`post.pagesId = pages.id`)
+ * dan jumlah widget (`widget.pagesId = pages.id`). Widget global
+ * (`pagesId IS NULL`) tidak ikut terhitung. Hanya dipakai `findAll` supaya
+ * query lain (navigasi, landing page, lookup slug/url, findById) tetap ringan.
+ */
+const COUNT_FIELDS = [
+  '(SELECT COUNT(*) FROM `post` po WHERE po.`pagesId` = p.`id`) AS `postsCount`',
+  '(SELECT COUNT(*) FROM `widget` wg WHERE wg.`pagesId` = p.`id`) AS `widgetsCount`',
+].join(',\n  ');
+
+const SELECT_FIELDS_WITH_COUNTS = `${SELECT_FIELDS},\n  ${COUNT_FIELDS}`;
+
 const INSERT_FIELDS = [
   'pagesId', 'ilock', 'landingPage', 'status', 'post',
   'name', 'slug', 'url', 'themes',
@@ -34,6 +47,7 @@ const UPDATE_ALLOWED_FIELDS = [...INSERT_FIELDS, 'updateDate'];
 
 /**
  * Daftar halaman dengan filter, pencarian, dan pagination.
+ * Setiap baris membawa `postsCount` dan `widgetsCount` (lihat `COUNT_FIELDS`).
  *
  * @param {{
  *   limit?: number, offset?: number,
@@ -88,7 +102,7 @@ async function findAll({
   );
 
   const rows = await db.query(
-    `SELECT ${SELECT_FIELDS}
+    `SELECT ${SELECT_FIELDS_WITH_COUNTS}
        FROM \`pages\` p
        ${whereClause}
       ORDER BY p.\`sorting\` ASC, p.\`id\` ASC
@@ -96,7 +110,15 @@ async function findAll({
     [...params, limit, offset],
   );
 
-  return { rows, total: Number(countRows[0] ? countRows[0].total : 0) };
+  return {
+    // COUNT(*) bisa datang sebagai string (bigint) dari driver: kirim sebagai angka.
+    rows: rows.map((row) => ({
+      ...row,
+      postsCount: Number(row.postsCount || 0),
+      widgetsCount: Number(row.widgetsCount || 0),
+    })),
+    total: Number(countRows[0] ? countRows[0].total : 0),
+  };
 }
 
 /**
@@ -161,11 +183,40 @@ async function update(id, data) {
 }
 
 /**
+ * Stempel waktu untuk slug soft delete: `YYYYMMDDHHmmss` (waktu lokal server).
+ * Slug halaman hanya boleh berisi huruf, angka, spasi, `-`, `_` (lihat
+ * `validation/page.validation.js`), jadi pemisah `:` tidak dipakai.
+ *
+ * @param {Date} date
+ * @returns {string} contoh: `20261224153045`
+ */
+function deleteStamp(date) {
+  const pad = (value) => String(value).padStart(2, '0');
+  return [
+    date.getFullYear(),
+    pad(date.getMonth() + 1),
+    pad(date.getDate()),
+    pad(date.getHours()),
+    pad(date.getMinutes()),
+    pad(date.getSeconds()),
+  ].join('');
+}
+
+/**
+ * Soft delete: baris TIDAK dihapus dari database.
+ * `presence` diubah menjadi 0 (halaman hilang dari situs publik, daftar publik,
+ * navigasi, dan `GET /pages/:id` untuk tamu) dan `slug` diganti menjadi
+ * `delete-<id>-<YYYYMMDDHHmmss>` supaya slug aslinya bebas dipakai halaman baru.
+ *
  * @param {number} id
- * @returns {Promise<boolean>} true jika ada baris yang terhapus
+ * @returns {Promise<boolean>} true jika ada baris yang diperbarui
  */
 async function remove(id) {
-  const result = await db.query('DELETE FROM `pages` WHERE `id` = ?', [id]);
+  const now = new Date();
+  const result = await db.query(
+    'UPDATE `pages` SET `presence` = 0, `slug` = ?, `updateDate` = ? WHERE `id` = ?',
+    [`delete-${id}-${deleteStamp(now)}`, now, id],
+  );
   return result.affectedRows > 0;
 }
 
@@ -225,6 +276,7 @@ async function findByUrl(url) {
 
 /**
  * Semua halaman yang tampil di navigasi publik (`status = 1`, `presence = 1`).
+ * Halaman Unlisted (`status = 2`) dan Disable (`status = 0`) tidak ikut ke menu.
  * Dipakai `middleware/navigation.middleware.js` untuk membangun menu website.
  *
  * @returns {Promise<Array<object>>}
