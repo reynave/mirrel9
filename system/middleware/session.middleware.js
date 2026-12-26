@@ -1,13 +1,16 @@
 /**
  * Helper autentikasi berbasis session untuk halaman website (EJS).
  *
- * API tetap memakai JWT (middleware/auth.middleware.js), sedangkan form login
- * web menyimpan data user di `req.session.user` sehingga tidak perlu token di
+ * Login website satu pintu di CMS Angular (`POST /api/v1/auth/login` -> JWT).
+ * Setelah login, CMS memanggil `POST /api/v1/auth/session` (Bearer JWT) yang
+ * memakai `storeSessionUser()` di file ini untuk menyimpan data user ke
+ * `req.session.user`, sehingga halaman EJS tahu user sudah login tanpa token di
  * browser. Session disetel di server.js.
  */
 
+const { getCmsLoginUrl } = require('../helper/cms');
+
 const SESSION_COOKIE_NAME = process.env.SESSION_COOKIE_NAME || 'mirrel9.sid';
-const LOGIN_PATH = '/login';
 
 /** Default umur login session dalam jam (168 jam = 7 hari, sama dengan JWT_EXPIRES_IN=7d). */
 const DEFAULT_SESSION_EXPIRES_HOURS = 168;
@@ -105,21 +108,84 @@ function loadSessionUser(req, res, next) {
 }
 
 /**
- * Proteksi halaman web: tamu diarahkan ke /login dengan parameter `next`
- * berisi URL asal supaya setelah login bisa kembali ke halaman tersebut.
+ * Data user yang disimpan di `req.session.user`: hanya field yang aman
+ * ditampilkan (hash password tidak pernah masuk session).
+ *
+ * @param {{ id: number, name: string, email: string, role: string }} user
+ * @returns {{ id: number, name: string, email: string, role: string, loginAt: string }}
+ */
+function buildSessionUser(user) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    role: user.role,
+    loginAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Simpan user ke `req.session.user` (sumber: JWT CMS yang sudah diverifikasi
+ * `authenticate`). Session id di-regenerate lebih dulu supaya id lama tidak
+ * bisa dipakai ulang (session fixation).
+ *
+ * @param {import('express').Request} req
+ * @param {{ id: number, name: string, email: string, role: string }} user
+ * @returns {Promise<{ id: number, name: string, email: string, role: string, loginAt: string }>}
+ */
+function storeSessionUser(req, user) {
+  return new Promise((resolve, reject) => {
+    req.session.regenerate((regenerateError) => {
+      if (regenerateError) return reject(regenerateError);
+
+      req.session.user = buildSessionUser(user);
+
+      return req.session.save((saveError) => {
+        if (saveError) return reject(saveError);
+        return resolve(req.session.user);
+      });
+    });
+  });
+}
+
+/**
+ * Hapus session website + cookie-nya (`POST /logout` dan
+ * `DELETE /api/v1/auth/session`).
+ *
+ * @param {import('express').Request} req
+ * @param {import('express').Response} res
+ * @returns {Promise<void>}
+ */
+function destroySession(req, res) {
+  return new Promise((resolve, reject) => {
+    if (!req.session) return resolve();
+
+    return req.session.destroy((error) => {
+      if (error) return reject(error);
+
+      // Atribut sama dengan cookie session (secure/sameSite, tanpa maxAge) supaya
+      // browser mau menghapus cookie juga saat logout dari dalam <iframe> lintas-site.
+      const { maxAge, ...cookieOptions } = getSessionCookieOptions(req);
+      res.clearCookie(SESSION_COOKIE_NAME, cookieOptions);
+      return resolve();
+    });
+  });
+}
+
+/**
+ * Proteksi halaman web: tamu diarahkan ke halaman login CMS Angular
+ * (`<CMS_URL>/login`, lihat system/helper/cms.js).
  *
  * @type {import('express').RequestHandler}
  */
 function requireSessionUser(req, res, next) {
   if (req.session && req.session.user) return next();
 
-  const target = req.originalUrl && req.originalUrl.startsWith('/') ? req.originalUrl : '/';
-  return res.redirect(`${LOGIN_PATH}?next=${encodeURIComponent(target)}`);
+  return res.redirect(getCmsLoginUrl());
 }
 
 module.exports = {
   SESSION_COOKIE_NAME,
-  LOGIN_PATH,
   DEFAULT_SESSION_EXPIRES_HOURS,
   DEFAULT_SESSION_SAMESITE,
   getSessionExpiresHours,
@@ -127,5 +193,7 @@ module.exports = {
   getSessionSameSite,
   getSessionCookieOptions,
   loadSessionUser,
+  storeSessionUser,
+  destroySession,
   requireSessionUser,
 };

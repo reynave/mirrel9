@@ -17,6 +17,7 @@ const db = require('./system/model/db');
 const { formatDate, truncate } = require('./system/helper/format');
 const { cleanText } = require('./system/helper/sanitize');
 const { pageHref, postHref } = require('./system/helper/navigation');
+const { getCmsUrl } = require('./system/helper/cms');
 const { asLogin, asLoginWidgets } = require('./system/helper/editor');
 
 // Global functions for theme controllers:
@@ -84,7 +85,37 @@ if (frameAncestors) {
   });
 }
 
-app.use(cors());
+// ---------- CORS ----------
+// CMS Angular (dev: http://localhost:4200) memanggil REST API dengan
+// `withCredentials: true` untuk `POST /api/v1/auth/session`, jadi origin CMS
+// harus diizinkan dengan credentials agar cookie session `mirrel9.sid` ikut
+// tersimpan. `Access-Control-Allow-Origin` tidak boleh `*` bila credentials
+// aktif, sehingga aturannya:
+// - origin terdaftar di `CORS_ORIGINS` (pisah koma) atau origin `CMS_URL`
+//   -> origin di-refleksikan + `Access-Control-Allow-Credentials: true`;
+// - origin lain -> `*` tanpa credentials (perilaku lama, cookie tidak dipakai).
+function parseOriginList(value) {
+  return String(value || '')
+    .split(/[\s,]+/)
+    .map((origin) => origin.trim().replace(/\/+$/, ''))
+    .filter(Boolean);
+}
+
+const corsCredentialOrigins = parseOriginList(process.env.CORS_ORIGINS);
+if (!corsCredentialOrigins.length) {
+  corsCredentialOrigins.push(getCmsUrl(), 'http://127.0.0.1:4200');
+}
+
+app.use(cors((req, callback) => {
+  const origin = req.headers.origin;
+
+  if (origin && corsCredentialOrigins.includes(origin)) {
+    return callback(null, { origin: true, credentials: true });
+  }
+
+  return callback(null, { origin: '*', credentials: false });
+}));
+
 app.use(express.json({ limit: '1mb' }));
 app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 
@@ -94,7 +125,7 @@ app.use(express.urlencoded({ extended: true, limit: '1mb' }));
 // `SESSION_COOKIE_SAMESITE` (`lax` default / `strict` / `none`), `secure` saat
 // NODE_ENV=production atau HTTPS untuk `none`, `maxAge` dari `SESSION_EXPIRES_HOURS`.
 app.use(session({
-  name: SESSION_COOKIE_NAME,    // cookie session website (login form /login)
+  name: SESSION_COOKIE_NAME,    // cookie session website (diisi POST /api/v1/auth/session dari CMS)
   secret: process.env.SESSION_SECRET || 'replace-with-a-strong-random-secret',
   resave: false,              // Prevents saving unmodified sessions back to the store
   saveUninitialized: false,   // Prevents creating empty sessions until data is stored
@@ -160,6 +191,9 @@ app.use((req, res, next) => {
   // Base URL REST API global (`const apiUrl` di atas): view bisa memakai
   // `<%= apiUrl %>` untuk membentuk link endpoint API.
   res.locals.apiUrl = apiUrl;
+  // Origin CMS Angular (system/helper/cms.js): view bisa memakai `<%= cmsUrl %>/home`
+  // untuk link ke dashboard CMS. Login/logout website tetap lewat `/login` dan `/logout`.
+  res.locals.cmsUrl = getCmsUrl();
   // Status login global untuk semua view EJS: true bila session login aktif.
   res.locals.login = Boolean(req.session && req.session.user);
   next();

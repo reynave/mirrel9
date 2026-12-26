@@ -32,7 +32,7 @@
  */
 module.exports = async function homeController(locals, context) {
   const {
-    title = 'Selamat Datang',
+    title = 'Welcome',
     databaseError = null,
     navigation = [],
     posts = [],

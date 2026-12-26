@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
   <%- include('../partials/head') %>
 </head>
@@ -11,13 +11,13 @@
       <div class="container">
         <div class="error-card">
           <p class="error-code">404</p>
-          <h1>Halaman tidak ditemukan</h1>
+          <h1>Page not found</h1>
           <p>
-            Alamat <code><%= typeof url !== 'undefined' ? url : '/' %></code> tidak tersedia.
-            Periksa kembali URL atau kembali ke beranda.
+            The address <code><%= typeof url !== 'undefined' ? url : '/' %></code> is not available.
+            Check the URL again or go back home.
           </p>
           <p>
-            <a class="btn btn-primary" href="/">Kembali ke Beranda</a>
+            <a class="btn btn-primary" href="/">Back to Home</a>
           </p>
         </div>
       </div>

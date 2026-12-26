@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
   <%- include('partials/head') %>
 </head>
@@ -10,31 +10,31 @@
     <section class="hero">
       <div class="container hero-inner">
         <div class="hero-copy">
-          <span class="badge">CMS MIRREL versi 9.0.0</span>
-          <h1>Selamat datang di <span class="accent">MIRREL 9</span></h1>
+          <span class="badge">CMS MIRREL version 9.0.0</span>
+          <h1>Welcome to <span class="accent">MIRREL 9</span></h1>
           <p class="lead">
-            Starter website siap pakai: REST API bertenaga Express + MySQL dan halaman dinamis
-            dengan EJS. Semua kode tersusun rapi mengikuti alur router &rarr; controller &rarr; model.
+            A ready-to-use starter website: an Express + MySQL powered REST API and dynamic
+            pages with EJS. Every file is neatly organized following the router &rarr; controller &rarr; model flow.
           </p>
           <div class="hero-actions">
-            <a class="btn btn-primary" href="/post">Jelajahi Post</a>
-            <a class="btn btn-ghost" href="/api/v1/health" target="_blank" rel="noopener">Cek REST API</a>
+            <a class="btn btn-primary" href="/post">Explore Posts</a>
+            <a class="btn btn-ghost" href="/api/v1/health" target="_blank" rel="noopener">Check REST API</a>
           </div>
           <ul class="hero-points">
-            <li>Autentikasi JWT + role</li>
-            <li>Navigator halaman + CRUD post</li>
-            <li>View EJS responsif</li>
+            <li>JWT + role authentication</li>
+            <li>Page navigator + post CRUD</li>
+            <li>Responsive EJS views</li>
           </ul>
           <% if (sample1) { %>
             <p class="hero-bobobo">Sample 1: <%= sample1 %></p>
           <% } %>
         </div>
 
-        <aside class="hero-panel" aria-label="Contoh response API">
+        <aside class="hero-panel" aria-label="Sample API response">
           <p class="panel-label">Response GET /api/v1/health</p>
           <pre class="code"><code>{
   "success": true,
-  "message": "API berjalan normal",
+  "message": "API is running normally",
   "data": {
     "application": "CMS MIRREL",
     "version": "9.0.0",
@@ -49,30 +49,30 @@
     <section class="section">
       <div class="container">
         <div class="section-head">
-          <h2>Fondasi aplikasi</h2>
-          <p>Empat pilar yang sudah tersedia di dalam folder <code>server</code>.</p>
+          <h2>Application foundation</h2>
+          <p>Four pillars already available inside the <code>server</code> folder.</p>
         </div>
 
         <div class="grid grid-4">
           <article class="card">
             <span class="card-icon">API</span>
             <h3>REST API v1</h3>
-            <p>Endpoint JSON dengan format response konsisten, validasi input, dan autentikasi Bearer token.</p>
+            <p>JSON endpoints with a consistent response format, input validation, and Bearer token authentication.</p>
           </article>
           <article class="card">
             <span class="card-icon">EJS</span>
-            <h3>View EJS</h3>
-            <p>Halaman server-side rendering dengan EJS: partials dipakai seperlunya (head, navbar, footer), sisanya ditulis langsung di view.</p>
+            <h3>EJS Views</h3>
+            <p>Server-side rendered pages with EJS: partials where needed (head, navbar, footer), the rest written directly in the view.</p>
           </article>
           <article class="card">
             <span class="card-icon">MVC</span>
-            <h3>Struktur Modular</h3>
-            <p>Router, controller, model, dan helper dipisah supaya mudah dikembangkan menjadi CMS penuh.</p>
+            <h3>Modular Structure</h3>
+            <p>Router, controller, model, and helpers are kept separate so the project is easy to grow into a full CMS.</p>
           </article>
           <article class="card">
             <span class="card-icon">SQL</span>
-            <h3>MySQL Siap Pakai</h3>
-            <p>Skema tabel <code>users</code>, <code>pages</code>, &amp; <code>post</code> plus data demo, cukup jalankan <code>npm run db:setup</code>.</p>
+            <h3>MySQL Ready to Use</h3>
+            <p>Table schema for <code>users</code>, <code>pages</code>, &amp; <code>post</code> plus demo data; just run <code>npm run db:setup</code>.</p>
           </article>
         </div>
       </div>
@@ -81,13 +81,13 @@
     <section class="section section-alt">
       <div class="container">
         <div class="section-head">
-          <h2>Post terbaru</h2>
-          <p>Data diambil dari tabel <code>post</code> melalui model, lalu dirender dengan EJS.</p>
+          <h2>Latest posts</h2>
+          <p>Data is read from the <code>post</code> table through the model, then rendered with EJS.</p>
         </div>
 
         <% if (databaseError) { %>
           <div class="alert">
-            <strong>Database belum siap.</strong>
+            <strong>Database is not ready yet.</strong>
             <%= databaseError %>
           </div>
         <% } %>
@@ -105,17 +105,17 @@
                   <a href="<%= postHref(item) %>"><%- item.title %></a>
                 </h3>
                 <p><%= truncate(plainText(item.content), 150) %></p>
-                <a class="link" href="<%= postHref(item) %>">Baca selengkapnya &rarr;</a>
+                <a class="link" href="<%= postHref(item) %>">Read more &rarr;</a>
               </article>
             <% }) %>
           </div>
           <p class="section-more">
-            <a class="link" href="/post">Lihat semua post &rarr;</a>
+            <a class="link" href="/post">See all posts &rarr;</a>
           </p>
         <% } else if (!databaseError) { %>
           <div class="empty-state">
-            <h3>Belum ada post yang dipublikasikan</h3>
-            <p>Tambahkan post lewat REST API <code>POST /api/v1/posts</code> menggunakan akun admin/editor.</p>
+            <h3>No posts published yet</h3>
+            <p>Add posts through the REST API <code>POST /api/v1/posts</code> using an admin/editor account.</p>
           </div>
         <% } %>
       </div>
@@ -124,8 +124,8 @@
     <section class="section">
       <div class="container">
         <div class="section-head">
-          <h2>Endpoint REST API</h2>
-          <p>Base URL: <code>/api/v1</code> &middot; response selalu berformat <code>{ success, message, data }</code>.</p>
+          <h2>REST API Endpoints</h2>
+          <p>Base URL: <code>/api/v1</code> &middot; responses always use the <code>{ success, message, data }</code> format.</p>
         </div>
 
         <div class="table-wrap">
@@ -134,84 +134,84 @@
               <tr>
                 <th scope="col">Method</th>
                 <th scope="col">Endpoint</th>
-                <th scope="col">Akses</th>
-                <th scope="col">Keterangan</th>
+                <th scope="col">Access</th>
+                <th scope="col">Description</th>
               </tr>
             </thead>
             <tbody>
               <tr>
                 <td><span class="method method-get">GET</span></td>
                 <td><code>/health</code></td>
-                <td>Publik</td>
-                <td>Status aplikasi &amp; koneksi database</td>
+                <td>Public</td>
+                <td>Application status &amp; database connection</td>
               </tr>
               <tr>
                 <td><span class="method method-post">POST</span></td>
                 <td><code>/auth/register</code></td>
-                <td>Publik</td>
-                <td>Registrasi user baru</td>
+                <td>Public</td>
+                <td>Register a new user</td>
               </tr>
               <tr>
                 <td><span class="method method-post">POST</span></td>
                 <td><code>/auth/login</code></td>
-                <td>Publik</td>
-                <td>Login dan dapatkan token JWT</td>
+                <td>Public</td>
+                <td>Log in and get a JWT token</td>
               </tr>
               <tr>
                 <td><span class="method method-get">GET</span></td>
                 <td><code>/auth/me</code></td>
                 <td>Bearer token</td>
-                <td>Profil user yang sedang login</td>
+                <td>Profile of the signed-in user</td>
               </tr>
               <tr>
                 <td><span class="method method-get">GET</span></td>
                 <td><code>/pages</code></td>
-                <td>Publik / token</td>
-                <td>Navigator halaman dengan <code>status</code>, <code>presence</code>, <code>landingPage</code></td>
+                <td>Public / token</td>
+                <td>Page navigator with <code>status</code>, <code>presence</code>, <code>landingPage</code></td>
               </tr>
               <tr>
                 <td><span class="method method-get">GET</span></td>
                 <td><code>/pages/:id/posts</code></td>
-                <td>Publik / token</td>
-                <td>Daftar post milik satu halaman (<code>pages.id = post.pagesId</code>)</td>
+                <td>Public / token</td>
+                <td>Posts that belong to one page (<code>pages.id = post.pagesId</code>)</td>
               </tr>
               <tr>
                 <td><span class="method method-post">POST</span></td>
                 <td><code>/pages</code></td>
                 <td>admin / editor</td>
-                <td>Membuat halaman navigator baru</td>
+                <td>Create a new navigator page</td>
               </tr>
               <tr>
                 <td><span class="method method-get">GET</span></td>
                 <td><code>/posts</code></td>
-                <td>Publik / token</td>
-                <td>Daftar post dengan <code>page</code>, <code>limit</code>, <code>search</code>, <code>pagesId</code>, <code>category</code></td>
+                <td>Public / token</td>
+                <td>List posts with <code>page</code>, <code>limit</code>, <code>search</code>, <code>pagesId</code>, <code>category</code></td>
               </tr>
               <tr>
                 <td><span class="method method-post">POST</span></td>
                 <td><code>/posts</code></td>
                 <td>admin / editor</td>
-                <td>Membuat post pada salah satu halaman</td>
+                <td>Create a post on one of the pages</td>
               </tr>
               <tr>
                 <td><span class="method method-put">PUT</span></td>
                 <td><code>/posts/:id</code></td>
                 <td>admin / editor</td>
-                <td>Memperbarui post</td>
+                <td>Update a post</td>
               </tr>
               <tr>
                 <td><span class="method method-delete">DELETE</span></td>
                 <td><code>/posts/:id</code></td>
                 <td>admin / editor</td>
-                <td>Menghapus post</td>
+                <td>Delete a post</td>
               </tr>
             </tbody>
           </table>
         </div>
 
         <div class="alert alert-success alert-spaced">
-          <strong>Akun demo hasil <code>npm run db:setup</code></strong>
-          Email: <code>admin@mirrel9.local</code> &middot; Password: <code>Admin#12345</code> &mdash; segera ganti setelah login pertama.
+          <strong>Demo accounts from <code>npm run db:setup</code></strong>
+          Email: <code>admin@mirrel9.local</code> &middot; Password: <code>Admin#12345</code> &mdash; change them right after the first login.
         </div>
       </div>
     </section>

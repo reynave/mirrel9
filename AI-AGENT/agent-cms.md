@@ -47,8 +47,9 @@ Existing examples in the repo: `themes/view/about.ejs` + `themes/controller/abou
    `themes/controller/**`, `public/**`, and database data.
 2. **Do not create new web controllers in `system/controller/web/`.** The built-in system controllers
    are only `web.controller.js` (`/` + `/<slug>` + legacy `/p/<url>` + `/post` + `/post/:slug` +
-   `/<pageSlug>/<postSlug>`), plus `auth.controller.js` for
-   login/logout/account. Custom pages use theme controllers in `themes/controller/`.
+   `/<pageSlug>/<postSlug>`), plus `auth.controller.js` for the `GET /login` / `POST /logout`
+   redirects (login itself lives in the Angular CMS). Custom pages use theme controllers in
+   `themes/controller/`.
 3. **One view = one top-level file in `themes/view/`.** The theme name must match the regex
    `^[a-z0-9][a-z0-9_-]*$` (lowercase letters, digits, `-`, `_`; no spaces, dots, or `/`).
    `themes/view/sub/foo.ejs` cannot be selected through `pages.themes`.
@@ -213,7 +214,7 @@ the initial content that can later be edited through the `label`/`widget`/`post`
 ### 4.5 Slugs and paths that pages must not use
 
 The web router already uses the following paths, so `pages.slug` must not match them:
-`post`, `p`, `login`, `logout`, `akun`, `install`, `api`, `assets`, `upload`, `admin`. Slugs are a
+`post`, `p`, `login`, `logout`, `install`, `api`, `assets`, `upload`, `admin`. Slugs are a
 single segment (letters/digits/`-`/`_`); input containing spaces is slugified by the API and
 duplicates get a `-2`, etc. suffix. Slug matching is not case-sensitive (`utf8mb4_general_ci`), so
 `/About` finds the slug `about`.
@@ -291,8 +292,9 @@ Path mapping:
 3. Choose the layout approach:
    - **Use the CMS layout** (recommended for content pages): `<%- include('partials/head') %>`,
      `<%- include('partials/navbar') %>`, `<%- include('partials/footer') %>`. The head already
-     loads Bootstrap 5 + `/assets/style.css`; the navbar reads `navigation`, `currentPath`, `login`,
-     `sessionUser`.
+     loads Bootstrap 5 + `/assets/style.css` + `/assets/js/preview-bridge.js` (the `postMessage` bridge
+     that reports the current URL to the CMS when the page runs inside its `<iframe>`); the navbar
+     reads `navigation`, `currentPath`, `login`, `sessionUser`.
    - **Standalone template** (full design from the HTML): write your own `<head>`, keep `<title>`
      dynamic, link the template CSS (`/assets/css/<name>.css`) and JS (`/assets/js/<name>.js`, `defer`).
      Do not modify shared partials unless asked; when a standalone template needs the CMS menu, copy
@@ -628,8 +630,8 @@ View:
 | Sidebar/banner/promo/widget | `context.widgets('<category>', { pagesId })` | loop the widget array |
 | Stats/numbers/categories/agenda | manual query `context.db.query(...)` + `try/catch` | return an array/number |
 | Footer | `year`, `appName` | `&copy; <%= year %> <%= appName %>` |
-| Login status | `login`, `sessionUser` | if logged in -> name + `POST /logout` form; otherwise `/login` link |
-| Login form | built-in route `/login` (POST) | follow the markup in `themes/view/auth/login.ejs` |
+| Login status | `login`, `sessionUser`, `cmsUrl` | if logged in -> name (link to `<%= cmsUrl %>/home`) + `POST /logout` form; otherwise `/login` link |
+| Login form | no EJS form: `GET /login` redirects to `<CMS_URL>/login` (Angular CMS login); the CMS stores the website session via `POST /api/v1/auth/session` | use the `/login` link, do not build a login form in a theme |
 | Other forms (contact, registration, etc.) | no generic endpoint in the theme layer | use an external service or ask the `system/` owner to add an API endpoint |
 | Link to a post | `postHref(post)` | never hardcode `/<page>/<slug>` |
 | Link to a page | `pageHref(page)` | respects custom `href` and the landing page |
@@ -660,7 +662,8 @@ latest posts across pages, or a custom `limit`).
 - External CDNs (fonts, icons, sliders) are allowed because CSP is disabled, but pin the version and,
   when available, provide `integrity` + `crossorigin` like the repo examples.
 - Do not put CSS/JS/image files in `themes/view/` and do not delete default assets used by the
-  built-in views (`public/assets/style.css`, `system/public/**`, `public/upload/photo.jpg`).
+  built-in views (`public/assets/style.css`, `public/assets/js/preview-bridge.js`, `system/public/**`,
+  `public/upload/photo.jpg`).
 - Login-only system assets live in `system/public/` and are served at `/system/...`; guests get `404`,
   except the public widget grid CSS `/system/styles/drag-and-drop.css` (linked from
   `themes/view/partials/head.ejs` for guest widget cards).
@@ -682,15 +685,17 @@ dynamic meta (`page.metadataDescription`, `page.metadataKeywords`, `page.metadat
 
 ### 8.3 Forms and user actions
 
-- Website login/logout is already available: `GET /login`, `POST /login`, `POST /logout`, `GET /akun`
-  (see `themes/view/auth/login.ejs` and `auth.controller.js`). Do not build a new login form with a
+- Website login/logout is already available: `GET /login` (redirect to `<CMS_URL>/login`) and
+  `POST /logout` (clears the website session, then redirects to `<CMS_URL>/logout`); the login form
+  itself is the Angular CMS screen (`CMS_URL`), which calls `POST /api/v1/auth/session` after
+  `POST /api/v1/auth/login` to create the website session. Do not build a new login form with a
   different endpoint.
 - The public API `/api/v1/...` can be called from theme JS (e.g. `POST /api/v1/auth/register`,
   `GET /api/v1/posts`) using `fetch`; send JSON and read the
   `{ success, message, data, meta }` shape.
 - The Quill editor in `themes/view/posts.ejs` uses the global CMS REST API
   `GET/PUT /api/v1/cms/:table/:id` (tables `posts`, `widgets`, `labels`). This endpoint accepts the
-  `/login` session cookie or a Bearer token with role `admin`/`editor`; `PUT` updates the column
+  website session cookie (`mirrel9.sid`) or a Bearer token with role `admin`/`editor`; `PUT` updates the column
   named by body `field` (default `content`; `post` and `widget` accept `content`, `title`,
   `h1`..`h6`; `label` only `content`) after `cleanHtml()`. The target record is read from the
   `mirrel-data-json="{id: '...',table: 'posts',field: '...'}"` attribute on the
@@ -702,7 +707,7 @@ dynamic meta (`page.metadataDescription`, `page.metadataKeywords`, `page.metadat
 - Clipboard image upload (built into `cms-editor.js`, no theme code needed):
   `POST /api/v1/uploads/clipboard` with `multipart/form-data` fields `image` (one PNG/JPEG/GIF/WebP,
   max 5 MB, verified by magic bytes), `tableName` (`post`/`posts` or `widget`/`widgets`), `tableField` (`content`) and
-  `tableId` (`post.id`; the post must exist). It accepts the `/login` session cookie or a Bearer
+  `tableId` (`post.id`; the post must exist). It accepts the website session cookie (`mirrel9.sid`) or a Bearer
   token with role `admin`/`editor`, inserts a `clipboard` row (`tableName='post'`,
   `tableField='content'`, `tableId=post.id`, `fileName='<uuid>.<ext>'`, `presence=1`,
   `inputBy`/`updateBy` = uploader id) and
@@ -845,8 +850,9 @@ what `posts` receives in `renderPage` (and it can be fetched again through `cont
   `PUT /api/v1/pages/:id {"presence":1,"slug":"<slug baru>"}`.
 - To change only the HTML content (no other fields), use `PUT /api/v1/cms/:table/:id` with body
   `{"content":"<p>...</p>"}` (optionally `{"field":"title"}` for `post` `title`/`h1`..`h6`); `table`
-  may be `posts`, `widgets`, or `labels`. This endpoint accepts the web login session (`POST /login`)
-  as well as a Bearer token with role admin/editor.
+  may be `posts`, `widgets`, or `labels`. This endpoint accepts the website login session cookie
+  (`mirrel9.sid`, created by the CMS via `POST /api/v1/auth/session`) as well as a Bearer token
+  with role admin/editor.
 - Alternative: edit the `pages`/`label`/`widget` tables directly with a DB tool (phpMyAdmin/MySQL
   client) when needed, but the API is safer because of slug/URL validation and sanitization.
 
@@ -914,7 +920,7 @@ Stop the temporary server when finished (Ctrl+C or `Stop-Process`), then restore
 | Post/widget not showing | Wrong `category`/`pagesId` filter, post status != 1, or the `post.all` result is not returned | Check `?data=json`; query `GET /api/v1/posts?pagesId=<id>&status=all`; make sure the returned key is used by the view |
 | `POST /api/v1/pages` 401/403 | Token not sent/expired or the role is not admin/editor | Log in again; send the `Authorization: Bearer <TOKEN>` header |
 | `POST /api/v1/pages` 422 | Empty `name`, invalid `slug`/`url`, `themes` > 250 characters, `pagesId` missing | Fix the payload according to the error message |
-| Page slug cannot be opened | A reserved slug is used (`post`, `login`, `akun`, `api`, `assets`, `upload`, `admin`, `system`, `p`, `logout`, `install`) | Change the page slug, e.g. `about-us` |
+| Page slug cannot be opened | A reserved slug is used (`post`, `login`, `api`, `assets`, `upload`, `admin`, `system`, `p`, `logout`, `install`) | Change the page slug, e.g. `about-us` |
 | Theme controller not reloading | `NODE_ENV=production` | Restart the server (production mode does not reload per request) |
 | Editing `partials/*` breaks other pages | Partials are used by every view and the variables may not exist on other routes | Add a `typeof x !== 'undefined'` check or create a theme-specific partial |
 | `npm install` / `node server.js` warns `EBADENGINE` or fails | Node.js < 22.12.0; the installed `sanitize-html` 2.18.2 requires `>= 22.12.0` (`package.json` has no `engines` field, so npm only warns) | upgrade to Node 22.12+ (22 LTS / 24 LTS); check `node -v` |
@@ -1007,7 +1013,7 @@ AI-AGENT/agent-cms.md and AI-AGENT/folder.md.
 | Theme JS/assets | `public/assets/js/<name>.js`, `public/assets/img/<name>/...` |
 | Upload files | `public/upload/...` -> `/upload/...` |
 | Error views | `themes/view/error/404.ejs`, `themes/view/error/500.ejs` |
-| Auth views | `themes/view/auth/login.ejs`, `themes/view/auth/account.ejs` |
+| Auth routes | `GET /login` -> 302 `<CMS_URL>/login`, `POST /logout` -> 302 `<CMS_URL>/logout` (`system/router/web/auth.router.js`) |
 | Page endpoints | `POST /api/v1/pages`, `GET /api/v1/pages`, `PUT /api/v1/pages/:id` |
 | Post endpoints | `POST /api/v1/posts`, `GET /api/v1/posts`, `GET /api/v1/pages/:id/posts` |
 | Debug locals | `GET /<slug>?data=json`, `GET /?data=json`, `GET /post?data=json` |
@@ -1017,6 +1023,6 @@ AI-AGENT/agent-cms.md and AI-AGENT/folder.md.
 | Post helper | `context.post(key, options)`, `context.post.all(options)` |
 | Widget helper | `context.widgets(category, { status, pagesId })` |
 | Manual query | `const rows = await context.db.query(sql, params)` (wrap in `try/catch`) |
-| Global EJS formatters | `formatDate`, `truncate`, `plainText`, `pageHref`, `postHref`, `year`, `currentPath`, `login`, `sessionUser` |
+| Global EJS formatters | `formatDate`, `truncate`, `plainText`, `pageHref`, `postHref`, `year`, `currentPath`, `apiUrl`, `cmsUrl`, `login`, `sessionUser` |
 | Folder rules | `AI-AGENT/folder.md` |
 | System handbook | `AI-AGENT/agent-server.md` |

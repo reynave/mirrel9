@@ -68,9 +68,8 @@ server/
 │   ├── router/
 │   │   ├── index.js          # Mount /api/v1 dan halaman web
 │   │   ├── api/              # index, health, auth, page, post, widget, cms, upload router
-│   │   └── web/              # index + auth.router.js (/login, /logout, /akun)
+│   │   └── web/              # index + auth.router.js (/login redirect ke CMS, /logout)
 │   ├── validation/
-│   │   ├── auth.validation.js  # Aturan form login web (POST /login)
 │   │   ├── page.validation.js  # Aturan express-validator endpoint /pages
 │   │   ├── post.validation.js  # Aturan express-validator endpoint /posts
 │   │   ├── widget.validation.js # Aturan express-validator endpoint /widgets
@@ -94,13 +93,14 @@ server/
 │   │   └── posts.controller.js   # Untuk themes/view/posts.ejs
 │   └── view/                 # Template EJS website (boleh diedit)
 │       ├── home.ejs          # Fallback landing page + tema contoh (pages.themes = home)
-│       ├── auth/login.ejs    # Form login (session), auth/account.ejs contoh halaman terkunci
 │       ├── pages.ejs         # Template global halaman (landing page + /<slug>)
 │       ├── posts.ejs         # Template global post: daftar (/post) + detail (/post/:slug, /<pageSlug>/<postSlug>)
 │       ├── partials/         # head, navbar, footer (sengaja hanya 3)
 │       └── error/404.ejs,500.ejs # Halaman error
 └── public/
-    ├── assets/style.css      # Styling seluruh halaman
+    ├── assets/
+    │   ├── style.css            # Styling seluruh halaman
+    │   └── js/preview-bridge.js # Kirim URL halaman aktif ke <iframe> CMS lewat postMessage (teks `URL: ...`)
     ├── upload/               # File upload (contoh: photo.jpg)
     │   └── clipboard/        # Gambar hasil paste editor Quill (runtime, di-ignore git; simpan README.md)
     └── admin.spa/index.html  # Placeholder 0 byte (disajikan static middleware)
@@ -186,6 +186,8 @@ Variabel `.env` yang dipakai:
 | `SESSION_COOKIE_SAMESITE` | `lax` | `SameSite` cookie session login: `lax` \| `strict` \| `none`; `none` = `SameSite=None; Secure` saat HTTPS agar login jalan di `<iframe>` lintas-site (HTTP biasa otomatis fallback ke `lax`) |
 | `TRUST_PROXY` | - | Opsional, nilai `app.set('trust proxy', ...)` (mis. `1` untuk satu hop) bila di balik reverse proxy HTTPS; tanpa ini `req.secure` false dan cookie `SameSite=None; Secure` tidak dikirim |
 | `FRAME_ANCESTORS` | `*` | Origin yang boleh membingkai website (CSP `frame-ancestors`): `*`/kosong = semua origin tanpa header CSP, `none` = tidak boleh, atau daftar origin dipisah spasi |
+| `CMS_URL` | `http://localhost:4200` | Origin CMS Angular (tanpa slash akhir): tujuan redirect `GET /login`, `POST /logout`, dan `requireSessionUser`, sekaligus origin yang diizinkan memanggil REST API dengan credentials. Isi dengan origin CMS saat production |
+| `CORS_ORIGINS` | origin `CMS_URL` + `http://127.0.0.1:4200` | Daftar origin (pisah koma) yang boleh memanggil REST API dengan credentials (`Access-Control-Allow-Credentials: true`) agar cookie session website tersimpan; origin lain tetap dapat `*` tanpa credentials |
 
 Akun demo hasil `npm run db:setup`:
 
@@ -205,10 +207,8 @@ Akun demo hasil `npm run db:setup`:
 | `GET /post/:slug` | `themes/view/posts.ejs` | Detail post lewat URL umum (tetap dipertahankan) |
 | `GET /p/:url` | - | Redirect `301` ke `/<slug>` (kompatibilitas kolom `pages.url` lama) |
 | `GET /artikel`, `/artikel/:slug` | - | Redirect `301` ke `/post` (kompatibilitas url lama) |
-| `GET /login` | `themes/view/auth/login.ejs` | Form login website; user yang sudah punya session dialihkan ke `/akun` (atau `?next=`) |
-| `POST /login` | - | Cocokkan `users.email` + bcrypt, lalu simpan `req.session.user` dan redirect |
-| `POST /logout` | - | Hapus session + cookie, redirect `/login?logout=1` |
-| `GET /akun` | `themes/view/auth/account.ejs` | Contoh halaman terkunci (`requireSessionUser`), menampilkan isi session |
+| `GET /login` | - | Redirect `302` ke `<CMS_URL>/login` (login website satu pintu di CMS Angular; tidak ada form login EJS) |
+| `POST /logout` | - | Hapus session + cookie `mirrel9.sid`, lalu redirect `302` ke `<CMS_URL>/logout` (layar logout CMS juga menghapus JWT di browser) |
 
 Menu website dibangun dari tabel `pages` (`status = 1`, `presence = 1`) oleh
 `system/middleware/navigation.middleware.js`; halaman `landingPage = 1` dilewati karena brand sudah
@@ -300,23 +300,36 @@ navigator (`/`, `/<slug>`) mengirim `title`, `page`, `theme`, `databaseError`, `
 (lihat `system/helper/request.js`).
 
 Slug yang dipakai router sehingga tidak boleh dipakai halaman: `post`, `artikel`, `p`, `login`,
-`logout`, `akun`, `install`, `api`, dan `assets`. Pencocokan `pages.slug` mengikuti collation
+`logout`, `install`, `api`, dan `assets`. Pencocokan `pages.slug` mengikuti collation
 `utf8mb4_general_ci` (tidak case-sensitive), jadi `/tentang-kami` tetap menemukan slug
 `tentang-Kami`.
 
 ## Login website (session)
 
-Halaman website memakai **session**, bukan JWT (JWT tetap dipakai `/api/v1`).
+Halaman website memakai **session**, bukan JWT (JWT tetap dipakai `/api/v1`). Login website
+**satu pintu di CMS Angular** (`mirrel9-cms-ng21`): tidak ada form login EJS lagi.
 
 ```
-GET  /login   -> form (email + password)
-POST /login   -> system/validation/auth.validation.js -> system/controller/web/auth.controller.js
-                 userModel.findByEmail -> bcrypt verifyPassword
-                 -> req.session.regenerate() -> req.session.user = { id, name, email, role, loginAt }
-                 -> redirect `next` (internal saja) atau /akun
-POST /logout  -> req.session.destroy() + clearCookie -> /login?logout=1
-GET  /akun    -> system/middleware/session.middleware.js requireSessionUser (tamu -> /login?next=/akun)
+GET    /login                  -> system/controller/web/auth.controller.js redirectToLogin
+                                  -> 302 <CMS_URL>/login
+POST   /logout                 -> destroySession (req.session.destroy + clearCookie)
+                                  -> 302 <CMS_URL>/logout
+POST   /api/v1/auth/session    -> authenticate (Bearer JWT) -> storeSessionUser()
+                                  -> req.session.regenerate()
+                                  -> req.session.user = { id, name, email, role, loginAt }
+DELETE /api/v1/auth/session    -> destroySession() (dipanggil layar logout CMS, token tidak wajib)
+requireSessionUser             -> tamu dialihkan ke <CMS_URL>/login
 ```
+
+Alurnya: user klik **Sign in** di navbar -> `GET /login` website -> layar login CMS Angular ->
+`POST /api/v1/auth/login` (JWT) -> CMS memanggil `POST /api/v1/auth/session` dengan Bearer token
+dan `withCredentials: true` -> server menyimpan `req.session.user` + mengirim cookie
+`mirrel9.sid` -> halaman EJS tahu user sudah login. Origin CMS harus terdaftar di `CMS_URL` /
+`CORS_ORIGINS` supaya browser mau menyimpan cookie tersebut. Semua panggilan session dari CMS
+bersifat *best-effort*: gagal pun login/logout CMS tetap jalan (interceptor CMS mengecualikan
+`/auth/session` dari redirect 401). URL CMS diambil dari `system/helper/cms.js`
+(`getCmsUrl()`, `getCmsLoginUrl()`, `getCmsLogoutUrl()`); `res.locals.cmsUrl` dipakai navbar
+untuk tautan ke dashboard CMS (`<%= cmsUrl %>/home`).
 
 Session disetel di `server.js` (`express-session`, cookie `mirrel9.sid`, `httpOnly`,
 `sameSite` dari `SESSION_COOKIE_SAMESITE` di `.env` (`lax` default / `strict` / `none`), umur
@@ -333,7 +346,7 @@ sama dengan `JWT_EXPIRES_IN=7d`). Opsi cookie dihitung per request oleh
 `POST /logout` memakai opsi cookie yang sama (tanpa `maxAge`) saat `clearCookie`.
 `system/middleware/session.middleware.js`
 menyalin `req.session.user` ke `res.locals.sessionUser`, sehingga `partials/navbar.ejs` bisa
-menampilkan nama user + tombol **Keluar** atau tautan **Masuk** tanpa mengubah controller.
+menampilkan nama user + tombol **Sign out** atau tautan **Sign in** tanpa mengubah controller.
 `server.js` juga mengisi `res.locals.login` (boolean: `true` bila `req.session.user` ada, `false`
 bila tamu), jadi semua view EJS bisa memakai `login` sebagai status login global.
 
@@ -414,7 +427,9 @@ lengkap ada di `public/upload/clipboard/README.md`.
 | `SESSION_SECRET` | Wajib diganti di production; tanpa itu dipakai nilai default di `server.js`. |
 | Penyimpanan session | Masih **MemoryStore** (default express-session): hilang saat server restart dan tidak cocok untuk multi-proses. Untuk production pasang store seperti `express-mysql-session`/Redis. |
 | Isi session | Hash password tidak pernah masuk session; hanya `id`, `name`, `email`, `role`, `loginAt`. |
-| `?next=` | Hanya menerima path internal (`/akun`); nilai seperti `//evil.example` diabaikan (anti open redirect). |
+| Redirect CMS | `GET /login`, `POST /logout`, dan `requireSessionUser` hanya mengalihkan ke origin `CMS_URL` (bukan dari parameter user), jadi tidak ada open redirect. |
+| CORS credentials | Hanya origin di `CMS_URL` / `CORS_ORIGINS` yang mendapat `Access-Control-Allow-Origin` + `Access-Control-Allow-Credentials: true`; origin lain tetap `*` tanpa credentials. |
+| Bridge session | `POST /api/v1/auth/session` wajib Bearer token valid (`authenticate`) dan me-regenerate session id; `DELETE /api/v1/auth/session` hanya menghapus session milik cookie pengirim. |
 | Logout | Memakai `POST` agar tidak bisa dipicu lewat tautan/GET (mengurangi risiko logout CSRF). |
 | Proteksi halaman | Tambahkan `requireSessionUser` pada route web yang butuh login. |
 
@@ -429,6 +444,8 @@ Base URL: `/api/v1`
 | POST | `/auth/login` | Publik | Login, mengembalikan JWT |
 | GET | `/auth/me` | Bearer token | Profil user login |
 | POST | `/auth/logout` | Bearer token | Info logout (token dihapus di client) |
+| POST | `/auth/session` | Bearer token | Bridge session website: simpan `req.session.user` + kirim cookie `mirrel9.sid` dari JWT CMS (dipanggil CMS dengan `withCredentials: true`); response `{ user, sessionId }` |
+| DELETE | `/auth/session` | Cookie session | Hapus session website + cookie `mirrel9.sid` (dipanggil layar logout CMS; token tidak wajib) |
 | GET | `/pages` | Publik / token | List halaman; `page`, `limit`, `search`, `status`, `presence`, `landingPage`, `pagesId` |
 | GET | `/pages/:id` | Publik / token | Detail halaman |
 | GET | `/pages/:id/posts` | Publik / token | Post milik satu halaman (`pages.id = post.pagesId`) |
@@ -499,8 +516,8 @@ satu kolom editor sesuai body `field` (default `content`; string kosong diperbol
 dibersihkan `cleanHtml()`): tabel `post` dan `widget` menerima `content`, `title`, `h1`..`h6`;
 tabel `label` hanya `content`. Field yang tidak didukung untuk tabel tersebut ditolak `422`.
 Tabel `post`/`widget` ikut memperbarui `updateBy`/`updateDate`. Akses `admin`/`editor`: selain
-`Authorization: Bearer <token>`, endpoint ini menerima **session cookie** hasil `POST /login`
-(middleware `authenticateSessionOrToken`), sehingga tombol **Simpan** pada editor Quill di
+`Authorization: Bearer <token>`, endpoint ini menerima **session cookie** `mirrel9.sid` (dibuat CMS
+lewat `POST /api/v1/auth/session`, middleware `authenticateSessionOrToken`), sehingga tombol **Simpan** pada editor Quill di
 `themes/view/posts.ejs` bisa menyimpan tanpa menaruh JWT di browser. Tabel/ID/field yang tidak
 valid menghasilkan `422`/`404`; tanpa login `401`; role lain `403`.
 
@@ -610,13 +627,23 @@ induknya, lalu paksa filter `pagesId` dari parameter (bukan dari query string).
   `SESSION_COOKIE_SAMESITE=none` di `.env` (default `lax`) dan akses website lewat HTTPS (langsung
   atau via reverse proxy + `TRUST_PROXY`); di HTTP biasa cookie otomatis jatuh ke `SameSite=Lax`
   sehingga iframe lintas-site tampil sebagai tamu.
-- `cors`, limit ukuran body JSON/urlencoded (`1mb`).
+  Jembatan URL preview: `partials/head.ejs` memuat `/assets/js/preview-bridge.js` (sumber
+  `public/assets/js/preview-bridge.js`) di setiap halaman. Saat website dibingkai `<iframe>` (layar Home
+  CMS Angular), script mengirim `{ type: 'mirrel9:preview-url', url: location.href }` ke parent lewat
+  `postMessage` setelah halaman siap, tiap `history.pushState`/`replaceState`/`popstate`/`hashchange`,
+  dan saat CMS meminta lewat `{ type: 'mirrel9:preview-url-request' }`; parent wajib memvalidasi
+  `event.origin` + `event.source` sebelum memakai nilainya. Tidak ada data rahasia yang dikirim, dan di
+  luar iframe (dibuka langsung) script tidak melakukan apa pun.
+- `cors` dengan credentials terbatas: hanya origin `CMS_URL`/`CORS_ORIGINS` yang boleh mengirim
+  cookie session website (`Access-Control-Allow-Credentials: true`), origin lain tetap `*` tanpa
+  credentials; limit ukuran body JSON/urlencoded (`1mb`).
 - Password di-hash dengan `bcryptjs` (10 salt rounds).
 - Autentikasi JWT untuk REST API + pembatasan role (`admin`, `editor`).
 - Login website memakai session (`express-session`): cookie `httpOnly`, `sameSite` dari
   `SESSION_COOKIE_SAMESITE` (`lax` default, `none` untuk iframe lintas-site), `secure` di
-  production atau saat `sameSite=none`, session di-regenerate setelah login, `?next=` dibatasi ke
-  path internal.
+  production atau saat `sameSite=none`, session id di-regenerate oleh `storeSessionUser()` saat CMS
+  memanggil `POST /api/v1/auth/session`, dan redirect login/logout hanya ke origin `CMS_URL`
+  (tidak memakai parameter redirect dari user).
 - Validasi input memakai `express-validator`.
 - Upload clipboard: hanya role `admin`/`editor`, field `image`, ukuran maksimal 5 MB, tipe gambar
   diverifikasi dari magic byte, nama file UUID (nama asli dari klien diabaikan), file disimpan

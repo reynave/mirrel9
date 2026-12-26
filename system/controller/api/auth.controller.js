@@ -4,6 +4,10 @@ const userModel = require('../../model/user.model');
 const { hashPassword, verifyPassword } = require('../../helper/password');
 const { signToken, getExpiresIn } = require('../../helper/jwt');
 const { success, created } = require('../../helper/response');
+const {
+  storeSessionUser,
+  destroySession: destroyWebsiteSession,
+} = require('../../middleware/session.middleware');
 
 /**
  * Menyusun response autentikasi: token + data user.
@@ -74,4 +78,34 @@ function logout(req, res) {
   return success(res, null, 'Logout berhasil, silakan hapus token di sisi client');
 }
 
-module.exports = { register, login, profile, logout };
+/**
+ * POST /api/v1/auth/session (butuh Bearer token)
+ *
+ * Satu-satunya endpoint penyimpan session website: CMS Angular memanggil ini
+ * setelah `POST /api/v1/auth/login` supaya halaman EJS (`req.session.user`)
+ * tahu user sudah login. Cookie `mirrel9.sid` disimpan browser karena CMS
+ * mengirim request dengan `withCredentials: true`.
+ */
+const createSession = asyncHandler(async (req, res) => {
+  const sessionUser = await storeSessionUser(req, req.user);
+
+  return success(
+    res,
+    { user: sessionUser, sessionId: String(req.sessionID || '').slice(0, 8) },
+    'Session website tersimpan',
+  );
+});
+
+/**
+ * DELETE /api/v1/auth/session
+ *
+ * Menghapus session website (dipanggil layar logout CMS). Token tidak wajib:
+ * yang dihapus hanya session milik cookie pengirim, jadi logout tetap jalan
+ * walau JWT sudah kedaluwarsa.
+ */
+const destroySession = asyncHandler(async (req, res) => {
+  await destroyWebsiteSession(req, res);
+  return success(res, null, 'Session website dihapus');
+});
+
+module.exports = { register, login, profile, logout, createSession, destroySession };

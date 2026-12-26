@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
   <%- include('partials/head') %>
 
@@ -27,13 +27,13 @@
     <% if (post) { %>
       <section class="page-head">
         <div class="container">
-          <a class="back-link" href="/post">&larr; Semua post</a>
+          <a class="back-link" href="/post">&larr; All posts</a>
           <% if (login) { %>
-            <h1>Mode edit post</h1>
+            <h1>Post edit mode</h1>
             <p>
-              Field <code>title</code> dan <code>h1</code>-<code>h6</code> bisa diedit langsung di halaman
-              (klik teksnya); field <code>content</code> memakai editor Quill toolbar lengkap. Tekan
-              <kbd>Ctrl+S</kbd> saat kursor berada di field untuk menyimpan field tersebut.
+              The <code>title</code> and <code>h1</code>-<code>h6</code> fields can be edited directly on the page
+              (click the text); the <code>content</code> field uses the full-toolbar Quill editor. Press
+              <kbd>Ctrl+S</kbd> while the cursor is inside a field to save that field.
             </p>
           <% } else { %>
             <h1><%- post.h1 || post.title %></h1>
@@ -50,14 +50,14 @@
               <span><%= formatDate(post.publishedDate) %></span>
               <% if (page) { %>
                 <span>
-                  Halaman:
+                  Page:
                   <a href="<%= pageHref(page) %>"><%= page.name %></a>
                 </span>
               <% } %>
             </div>
 
             <% if (post.img) { %>
-              <img class="post-detail-thumb" src="<%= post.img %>" alt="<%= login ? 'Gambar post' : plainText(post.title) %>">
+              <img class="post-detail-thumb" src="<%= post.img %>" alt="<%= login ? 'Post image' : plainText(post.title) %>">
             <% } %>
 
             <%# asLogin renders the editor widgets automatically when login = true:
@@ -112,8 +112,8 @@
           <% if (related.length) { %>
             <section class="section">
               <div class="section-head">
-                <h2>Post lain di halaman ini</h2>
-                <p>Konten yang berbagi <code>pagesId</code> sama dengan post ini.</p>
+                <h2>Other posts on this page</h2>
+                <p>Content that shares the same <code>pagesId</code> as this post.</p>
               </div>
               <div class="grid grid-3">
                 <% related.forEach((item) => { %>
@@ -127,7 +127,7 @@
                       <a href="<%= postHref(item) %>"><%- item.title %></a>
                     </h3>
                     <p><%= truncate(plainText(item.content), 150) %></p>
-                    <a class="link" href="<%= postHref(item) %>">Baca selengkapnya &rarr;</a>
+                    <a class="link" href="<%= postHref(item) %>">Read more &rarr;</a>
                   </article>
                 <% }) %>
               </div>
@@ -140,8 +140,8 @@
         <div class="container">
           <h1>Post</h1>
           <p>
-            Semua konten published dari tabel <code>post</code>. Setiap post menempel pada satu
-            halaman navigator melalui <code>pagesId</code>.
+            All published content from the <code>post</code> table. Every post belongs to one
+            navigator page through <code>pagesId</code>.
           </p>
         </div>
       </section>
@@ -153,10 +153,10 @@
               type="search"
               name="search"
               value="<%= search %>"
-              placeholder="Cari judul atau slug post..."
-              aria-label="Cari post"
+              placeholder="Search post title or slug..."
+              aria-label="Search posts"
             >
-            <button class="btn btn-primary" type="submit">Cari</button>
+            <button class="btn btn-primary" type="submit">Search</button>
             <% if (search || category) { %>
               <a class="btn btn-reset" href="/post">Reset</a>
             <% } %>
@@ -164,13 +164,13 @@
 
           <% if (!posts.length) { %>
             <div class="empty-state">
-              <h3>Belum ada post yang cocok</h3>
+              <h3>No matching posts yet</h3>
               <p>
                 <% if (search || category) { %>
-                  Coba kata kunci lain atau <a href="/post">lihat semua post</a>.
+                  Try another keyword or <a href="/post">see all posts</a>.
                 <% } else { %>
-                  Tambahkan post lewat REST API <code>POST /api/v1/posts</code> dengan
-                  <code>pagesId</code> milik salah satu halaman.
+                  Add posts through the REST API <code>POST /api/v1/posts</code> with the
+                  <code>pagesId</code> of one of the pages.
                 <% } %>
               </p>
             </div>
@@ -187,7 +187,7 @@
                     <a href="<%= postHref(item) %>"><%- item.title %></a>
                   </h3>
                   <p><%= truncate(plainText(item.content), 150) %></p>
-                  <a class="link" href="<%= postHref(item) %>">Baca selengkapnya &rarr;</a>
+                  <a class="link" href="<%= postHref(item) %>">Read more &rarr;</a>
                 </article>
               <% }) %>
             </div>
@@ -196,16 +196,16 @@
               <div class="pagination">
                 <div>
                   <% if (pagination.hasPrevPage) { %>
-                    <a class="page-link" href="<%= postPageHref(pagination.page - 1) %>">&larr; Sebelumnya</a>
+                    <a class="page-link" href="<%= postPageHref(pagination.page - 1) %>">&larr; Previous</a>
                   <% } %>
                 </div>
                 <p class="page-info">
-                  Halaman <%= pagination.page %> dari <%= pagination.totalPages || 1 %>
-                  &middot; <%= pagination.total %> post
+                  Page <%= pagination.page %> of <%= pagination.totalPages || 1 %>
+                  &middot; <%= pagination.total %> posts
                 </p>
                 <div>
                   <% if (pagination.hasNextPage) { %>
-                    <a class="page-link" href="<%= postPageHref(pagination.page + 1) %>">Berikutnya &rarr;</a>
+                    <a class="page-link" href="<%= postPageHref(pagination.page + 1) %>">Next &rarr;</a>
                   <% } %>
                 </div>
               </div>

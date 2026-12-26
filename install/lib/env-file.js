@@ -25,6 +25,7 @@ const MANAGED_KEYS = [
   'SESSION_SECRET',
   'SESSION_COOKIE_NAME',
   'SESSION_EXPIRES_HOURS',
+  'CMS_URL',
 ];
 
 const DEFAULT_VALUES = {
@@ -39,6 +40,7 @@ const DEFAULT_VALUES = {
   JWT_EXPIRES_IN: '7d',
   SESSION_COOKIE_NAME: 'mirrel9.sid',
   SESSION_EXPIRES_HOURS: '168', // 7 days, keep aligned with JWT_EXPIRES_IN=7d
+  CMS_URL: 'http://localhost:4200', // Angular CMS origin: website login/logout redirects + CORS credentials
 };
 
 function parseEnvText(text) {
@@ -153,9 +155,19 @@ function writeEnvFile(values) {
       lines.push('# Website login session (express-session)');
     }
 
+    if (key === 'CMS_URL') {
+      lines.push('# Angular CMS origin (website login/logout redirects + CORS credentials)');
+    }
+
     lines.push(`${key}=${formatEnvValue(merged[key])}`);
 
-    if (key === 'NODE_ENV' || key === 'DB_POOL_LIMIT' || key === 'JWT_EXPIRES_IN' || key === 'SESSION_EXPIRES_HOURS') {
+    if (
+      key === 'NODE_ENV' ||
+      key === 'DB_POOL_LIMIT' ||
+      key === 'JWT_EXPIRES_IN' ||
+      key === 'SESSION_EXPIRES_HOURS' ||
+      key === 'CMS_URL'
+    ) {
       lines.push('');
     }
   });

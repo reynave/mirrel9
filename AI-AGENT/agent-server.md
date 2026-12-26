@@ -152,6 +152,11 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
   `SameSite=None; Secure` only on HTTPS requests (`req.secure`; set `TRUST_PROXY` behind a TLS
   proxy) so login works inside a cross-site iframe, and falls back to `SameSite=Lax` without
   `Secure` on plain HTTP because `express-session` refuses to send a `Secure` cookie over HTTP.
+* CORS: `server.js` registers a `cors()` delegate. `Access-Control-Allow-Origin` is **reflected**
+  together with `Access-Control-Allow-Credentials: true` only for origins in `CORS_ORIGINS`
+  (default: origin `CMS_URL` from `system/helper/cms.js` + `http://127.0.0.1:4200`); every other
+  origin keeps the old `*` response **without** credentials. This is what lets the Angular CMS
+  login call `POST /api/v1/auth/session` with `withCredentials: true` and store `mirrel9.sid`.
 * Third-party assets are written directly as markup with pinned version + SRI `integrity`:
   Quill 2.0.3 CSS Snow (`quill.snow.css`), the Quill JS (`quill.js`),
   `<link rel="stylesheet" href="/system/styles/quill-editor-custom.css">` (widget classes from
@@ -228,8 +233,8 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/router/index.js` | Mounts `/api/v1` and `/` | adding a whole new route group |
 | `system/router/api/index.js` | Mounts `/health`, `/auth`, `/pages`, `/posts`, `/widgets`, `/themes`, `/cms`, `/uploads` | adding a new API resource |
 | `system/router/web/index.js` | `/`, `/:pageSlug`, `/:pageSlug/:postSlug`, `/post`, `/post/:slug`, legacy `/p/:url` + `/artikel` redirects, mounts `loadSessionUser`, `loadNavigation`, and `auth.router.js` (before the catch-all) | adding a public page |
-| `system/router/web/auth.router.js` | `GET /login`, `POST /login`, `POST /logout`, `GET /akun` (session guard) | login/logout/session-protected page routes |
-| `system/validation/auth.validation.js` | `loginRules` for the website login form (read via `validationResult` in the web controller, not the 422 middleware) | login form validation |
+| `system/router/web/auth.router.js` | `GET /login` (302 to `<CMS_URL>/login`), `POST /logout` (destroy website session, 302 to `<CMS_URL>/logout`); the website has no EJS login form | website login/logout redirect routes |
+| `system/helper/cms.js` | `DEFAULT_CMS_URL` (`http://localhost:4200`), `getCmsUrl()` (reads `CMS_URL`, trailing slashes stripped), `getCmsLoginUrl()`, `getCmsLogoutUrl()` | target of the `/login` + `/logout` + `requireSessionUser` redirects and the credentials CORS origin |
 | `system/router/api/page.router.js` | The `/pages` routes only (`GET /`, `GET /:id/posts`, `GET /:id/widgets`, `GET /:id`, `POST /`, `PUT /:id`, `DELETE /:id`), one line each, no validator chains inline | adding/changing a page route |
 | `system/validation/page.validation.js` | `listRules`, `idRule`, `optionalFieldRules`, `createRules`, `updateRules` for `/pages` | changing page request validation |
 | `system/router/api/post.router.js` | The 5 `/posts` routes only, one line each, no validator chains inline | adding/changing a post route |
@@ -242,7 +247,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/validation/cms.validation.js` | `recordParamRules` (`:table` alias whitelist + numeric `:id`), `updateRules` (`content` required string, empty allowed) | changing CMS editor validation |
 | `system/validation/upload.validation.js` | `TABLE_NAMES` (`post`, `posts`, `widget`, `widgets`), `TABLE_FIELDS` (`content`), `clipboardRules` (multipart text fields `tableName`, optional `tableField`, integer `tableId` >= 1; runs after multer) | changing clipboard upload validation |
 | `system/controller/api/*` | JSON handlers (health, auth, page CRUD + page posts/widgets, post CRUD, `widget.controller.js` create + detail + update + `updateSorting`, `theme.controller.js` `themes/view/*.ejs` name list, CMS content editor, `upload.controller.js` clipboard image upload + `clipboard` row insert) | API behavior changes |
-| `system/controller/web/*` | Built-in SSR handlers only: `web.controller.js` (landing `/`, page detail, legacy redirect, post list/detail) plus auth handlers (`auth.controller.js`) for login/logout/account. Do NOT add new custom page controllers here — custom variables go in `themes/controller/<view>.controller.js` | page data/locals changes |
+| `system/controller/web/*` | Built-in SSR handlers only: `web.controller.js` (landing `/`, page detail, legacy redirect, post list/detail) plus auth handlers (`auth.controller.js`: `redirectToLogin` for `GET /login`, `logout` for `POST /logout`). Do NOT add new custom page controllers here — custom variables go in `themes/controller/<view>.controller.js` | page data/locals changes |
 | `system/model/db.js` | Pool + `query`, `testConnection`, `closePool` | connection tuning only |
 | `system/model/user.model.js` | `findByEmail`, `findById`, `create`, `emailExists` | user queries |
 | `system/model/page.model.js` | `findAll`, `findById`, `findBySlug`, `findByUrl`, `findLandingPage`, `findNavigation`, `create`, `update`, `remove`, `urlExists`, `slugExists`, `hasChildren` | page (`pages` table) queries |
@@ -251,9 +256,9 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/model/widget.model.js` | `findAll`, `findByCategory(category, { status, pagesId })`, `findById`, `create`, `createIfMissing`, `update`, `updateSortingByCategory(category, items, updateBy)` (single `UPDATE ... SET sorting = CASE id ... WHERE category = ? AND id IN (...)` plus `updateBy`/`updateDate`), `remove`; columns include `h1`..`h6`, `title`, `content`; every SELECT joins `pages.slug AS pageSlug` | widget (`widget` table) queries |
 | `system/model/cms.model.js` | Table registry/aliases + editable columns (`fields`): `post/posts` and `widget/widgets` -> `content`, `title`, `h1`..`h6`; `label/labels` -> `content`; `resolveTable`, `resolveField(table, field)` (empty -> `content`), `findById`, `updateField(table, id, field, content, userId)` (one column + `updateBy`/`updateDate` for post/widget), `updateContent` (wrapper for the `content` column) | CMS editor content queries |
 | `system/model/clipboard.model.js` | `create({ tableName, tableField, tableId, fileName, inputBy, updateBy })` (INSERT into `clipboard`, DB defaults for `publishedDate`/`presence`/`inputDate`/`updateDate`) and `findById` | clipboard upload log queries |
-| `system/middleware/auth.middleware.js` | `authenticate`, `authenticateSessionOrToken` (Bearer JWT or `req.session.user` from `/login`), `optionalAuthenticate`, `authorize(...roles)` | auth rules |
+| `system/middleware/auth.middleware.js` | `authenticate`, `authenticateSessionOrToken` (Bearer JWT or `req.session.user` from the website session bridge `POST /api/v1/auth/session`), `optionalAuthenticate`, `authorize(...roles)` | auth rules |
 | `system/middleware/upload.middleware.js` | `MAX_FILE_SIZE` (5 MB) and `uploadClipboardImage` (multer `memoryStorage`, single field `image`, image MIME filter for PNG/JPEG/GIF/WebP, multer `LIMIT_FILE_SIZE` -> `HttpError(413)`, wrong field/count/other -> `HttpError(400)`) | clipboard image upload rules |
-| `system/middleware/session.middleware.js` | `SESSION_COOKIE_NAME`, `DEFAULT_SESSION_EXPIRES_HOURS` (168), `DEFAULT_SESSION_SAMESITE` (`lax`), `getSessionExpiresHours()` (reads `SESSION_EXPIRES_HOURS`, hours), `getSessionMaxAgeMs()` (`cookie.maxAge`), `getSessionSameSite()` (reads `SESSION_COOKIE_SAMESITE`: `lax`/`strict`/`none`, invalid -> `lax`), `getSessionCookieOptions(req)` (per-request `express-session`/`clearCookie` options: `lax`/`strict` -> `secure` only when `NODE_ENV=production`; `none` -> `SameSite=None; Secure` on HTTPS (`req.secure`) else fallback `SameSite=Lax` without `Secure`, since express-session drops Secure cookies over HTTP), `loadSessionUser` (`req.session.user` -> `res.locals.sessionUser`), `requireSessionUser` (redirect to `/login?next=`) | website login/session rules |
+| `system/middleware/session.middleware.js` | `SESSION_COOKIE_NAME`, `DEFAULT_SESSION_EXPIRES_HOURS` (168), `DEFAULT_SESSION_SAMESITE` (`lax`), `getSessionExpiresHours()` (reads `SESSION_EXPIRES_HOURS`, hours), `getSessionMaxAgeMs()` (`cookie.maxAge`), `getSessionSameSite()` (reads `SESSION_COOKIE_SAMESITE`: `lax`/`strict`/`none`, invalid -> `lax`), `getSessionCookieOptions(req)` (per-request `express-session`/`clearCookie` options: `lax`/`strict` -> `secure` only when `NODE_ENV=production`; `none` -> `SameSite=None; Secure` on HTTPS (`req.secure`) else fallback `SameSite=Lax` without `Secure`, since express-session drops Secure cookies over HTTP), `loadSessionUser` (`req.session.user` -> `res.locals.sessionUser`), `storeSessionUser(req, user)` (`req.session.regenerate()` -> `req.session.user = { id, name, email, role, loginAt }` -> `req.session.save()`, used by `POST /api/v1/auth/session`), `destroySession(req, res)` (`req.session.destroy()` + `clearCookie` with the same cookie attributes, used by `POST /logout` and `DELETE /api/v1/auth/session`), `requireSessionUser` (redirect to `<CMS_URL>/login` via `getCmsLoginUrl()`) | website login/session rules |
 | `system/middleware/navigation.middleware.js` | Loads visible pages (`findNavigation`) into `res.locals.navigationRows` (flat rows) + `res.locals.navigation` (tree); `getNavigationRows(res)` reuses them | menu behaviour |
 | `system/middleware/validate.middleware.js` | express-validator result -> `HttpError(422)` with `{ field, location, message }` | validation envelope |
 | `system/middleware/error.middleware.js` | 404 handler + centralized error mapping (JSON vs EJS) | error mapping |
@@ -274,7 +279,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/helper/asyncHandler.js` | Promise rejection -> `next(error)` | never change behavior lightly |
 | `system/helper/httpError.js` | `HttpError(statusCode, message, errors)` | new status classes |
 | `themes/controller/**` | Optional theme controllers (`home`, `pages`, `posts`, or `<custom-theme>`) exporting `async (locals, context) => object`; return value is merged into view locals. `context` exposes `req`, `res`, `params`, `query`, `db` (`db.query`), `label` (`label(name, fallback = '')`, auto-inserts missing rows with fallback or `name`; also `label.row`, `label.all`), `post` (`post(key, options)` -> one post; auto-inserts missing slug; `post.all(options)` -> array), `widgets` (`widgets(category, options)` -> array of active widget rows; auto-inserts one default widget for a missing non-empty category), `asLogin` (`asLogin(dataReturn)` -> replaces `post.content` with full-toolbar Quill widget markup and `post.title`/`h1..h6` with inline contenteditable widget markup when `dataReturn.login` is true, otherwise returns `dataReturn` unchanged; also global `asLogin(dataReturn)`), `asLoginWidgets` (`asLoginWidgets(widgets, { login, table })` -> same conversion for widget rows, metadata table `widgets`; also global `asLoginWidgets`), `models` (`label`, `page`, `post`, `user`, `widget`), `helpers` (`format`, `sanitize`, `slug`, `pagination`, `navigation`, `label`, `post`, `widgets`, `editor`). Runs before EJS render and `?data=json` on page routes | custom view variables / per-theme queries (user-editable, like `themes/view/**`) |
-| `themes/view/**` | EJS pages + `partials/` (`head`, `navbar`, `footer`); `themes/view/pages.ejs` (global page template), `themes/view/posts.ejs` (global post template: list + detail), `themes/view/auth/` (login, account) | UI changes |
+| `themes/view/**` | EJS pages + `partials/` (`head`, `navbar`, `footer`); `themes/view/pages.ejs` (global page template), `themes/view/posts.ejs` (global post template: list + detail); `themes/view/error/` (404, 500) | UI changes |
 | `public/assets/style.css` | Styling for the public site (theme `:root` variables live here) | UI changes |
 | `public/upload/clipboard/` | Runtime folder for images pasted into the Quill editor (UUID names written by `upload.controller.js`, served at `/upload/clipboard/<uuid>.<ext>`; runtime files ignored by `.gitignore`, folder + `README.md` kept). Contract documented in `public/upload/clipboard/README.md` | core maintainer only (keep folder + README) |
 | `system/public/styles/quill-editor-custom.css` | Styles for the internal editor widget classes: Quill widget (`.editor-widget`, `.editor-shell`, `.editor-actions`, `.editor-status`, `.editor-output` + Snow overrides from `quill-editor.ejs`) and inline contenteditable widget (`.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` from `contenteditable.ejs`). Linked by `system/view/admin/partials/cms-footer.ejs` after `quill.snow.css`; uses `var(--..., fallback)` from the theme `:root` | widget look (system asset) |
@@ -296,8 +301,9 @@ HTTP request
        -> express-validator rules (API only)
        -> validate middleware              (422 on failure)
        -> authenticate / optionalAuthenticate / authorize(...roles)   (401 / 403)
-       -> (web) loadSessionUser -> requireSessionUser on protected pages (302 /login?next=)
-       -> (web POST /login) loginRules -> validationResult -> bcrypt -> req.session.user
+       -> (web) loadSessionUser -> requireSessionUser on protected pages (302 <CMS_URL>/login)
+       -> (web GET /login) redirectToLogin -> 302 <CMS_URL>/login   (web POST /logout) destroySession -> 302 <CMS_URL>/logout
+       -> (API POST /api/v1/auth/session) authenticate -> storeSessionUser -> req.session.user + cookie mirrel9.sid
        -> controller (wrapped in asyncHandler)
             -> helper (sanitize, slug, pagination, response)
             -> model -> db.query(sql, params) -> MySQL
@@ -352,6 +358,8 @@ either implement the scripts or leave the scripts untouched and say so.
 | `TRUST_PROXY` | unset | optional `app.set('trust proxy', ...)` value for a reverse proxy (`1` = one hop, `true`, `false`, or an Express trust-proxy string); needed so `req.secure` is `true` behind a TLS-terminating proxy and `SameSite=None; Secure` cookies are sent |
 | `SESSION_EXPIRES_HOURS` | `168` | website login session lifetime in **hours** (168 h = 7 days, keep aligned with `JWT_EXPIRES_IN=7d`); used for `express-session` `cookie.maxAge` in `server.js` via `getSessionMaxAgeMs()` |
 | `FRAME_ANCESTORS` | `*` (no `frame-ancestors` header) | which origins may embed the site in an `<iframe>` (`server.js`): `*`/empty = any origin including `file://`, space-separated origin list (e.g. `'self' http://localhost:4200 https://cms.example.com`) = `Content-Security-Policy: frame-ancestors <list>`, `none` = `frame-ancestors 'none'` |
+| `CMS_URL` | `http://localhost:4200` | Angular CMS origin (`system/helper/cms.js getCmsUrl()`): target of the `GET /login`, `POST /logout` and `requireSessionUser` redirects; also mirrored to EJS as `res.locals.cmsUrl`. Set it to the CMS origin in production |
+| `CORS_ORIGINS` | unset (origin `CMS_URL` + `http://127.0.0.1:4200`) | comma/space separated origins allowed to call the REST API with credentials (`Access-Control-Allow-Origin` reflected + `Access-Control-Allow-Credentials: true`) so `POST /api/v1/auth/session` can set the `mirrel9.sid` cookie; any other origin still gets `*` without credentials (`server.js` `cors()` delegate) |
 | `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `admin@mirrel9.local` / `Admin#12345` | `system/database/setup.js` seed only |
 
 Demo credentials from `npm run db:setup`: `admin@mirrel9.local / Admin#12345` and
@@ -561,8 +569,9 @@ Notes:
 ## 9. REST API contract (`/api/v1`)
 
 Auth header for protected routes: `Authorization: Bearer <token>`. `/widgets/*`, `/themes/*`,
-`/cms/*` and `/uploads/*` also accept the website session cookie from `POST /login` via
-`authenticateSessionOrToken` (Bearer is checked first when present).
+`/cms/*` and `/uploads/*` also accept the website session cookie created by
+`POST /api/v1/auth/session` via `authenticateSessionOrToken` (Bearer is checked first when
+present).
 
 | Method | Path | Access | Behavior / validation |
 | --- | --- | --- | --- |
@@ -571,6 +580,8 @@ Auth header for protected routes: `Authorization: Bearer <token>`. `/widgets/*`,
 | POST | `/auth/login` | public | Returns `{ token, tokenType: 'Bearer', expiresIn, user }`; 401 on bad credentials |
 | GET | `/auth/me` | Bearer | Current profile (`req.user`) |
 | POST | `/auth/logout` | Bearer | Stateless; informs the client to drop the token |
+| POST | `/auth/session` | Bearer | Website session bridge: `storeSessionUser(req, req.user)` -> regenerated session + `req.session.user = { id, name, email, role, loginAt }` + `Set-Cookie mirrel9.sid`; returns `{ user, sessionId }` (8 chars). Called by the Angular CMS with `withCredentials: true` right after `POST /auth/login` |
+| DELETE | `/auth/session` | cookie session (no token needed) | `destroySession(req, res)` -> clears the website session + `mirrel9.sid`; called by the CMS logout screen so the website is logged out too |
 | GET | `/pages` | public / optional Bearer | `page` >= 1, `limit` 1-100 (default 10), `search` <= 100, `status` in `0\|1\|2\|all` (page only), `presence`/`landingPage` in `0\|1\|all`, `pagesId` >= 0 |
 | GET | `/pages/:id` | public / optional Bearer | Numeric `id`; a Disable (0) or hidden page is 404 for guests (Unlisted stays reachable) |
 | GET | `/pages/:id/posts` | public / optional Bearer | Posts of one page (`post.pagesId = :id`), forces `pagesId` from the path so query filters cannot widen it; `page`/`limit`/`search`/`status`; 404 when the page is disabled/hidden for guests (Unlisted is allowed) |
@@ -578,7 +589,7 @@ Auth header for protected routes: `Authorization: Bearer <token>`. `/widgets/*`,
 | POST | `/pages` | `admin`, `editor` | `name` required (<= 250); optional `slug`, `url`, `pagesId`, `themes`, `metadataDescription`, `metadataKeywords`, `metadataImage`, `sorting` 0-32767, `href`, `hrefTargetBlank`, `ilock`, `landingPage`, `status` 0\|1\|2 (`0` Disable, `1` Visible, `2` Unlisted), `presence`, `post` |
 | PUT | `/pages/:id` | `admin`, `editor` | Partial update; empty body -> 400; locked -> 423 (except `{"ilock": 0}`); missing parent / self parent / cycle -> 422 |
 | DELETE | `/pages/:id` | `admin`, `editor` | Soft delete: row kept, `presence = 0`, `slug = delete-<id>-<YYYYMMDDHHmmss>`; 404 missing, 423 locked, 409 while the page still has children **or** posts |
-| GET | `/themes` | `admin`, `editor` (Bearer or session) | Names of the top-level `themes/view/<name>.ejs` templates for `pages.themes`, sorted, without `.ejs` (e.g. `["about","home","pages","posts"]`); subfolders (`partials/`, `auth/`, `error/`) and names failing `^[a-z0-9][a-z0-9_-]*$` (e.g. `posts copy.ejs`) are excluded; reads the folder on every request, no DB access |
+| GET | `/themes` | `admin`, `editor` (Bearer or session) | Names of the top-level `themes/view/<name>.ejs` templates for `pages.themes`, sorted, without `.ejs` (e.g. `["about","home","pages","posts"]`); subfolders (`partials/`, `error/`) and names failing `^[a-z0-9][a-z0-9_-]*$` (e.g. `posts copy.ejs`) are excluded; reads the folder on every request, no DB access |
 | GET | `/posts` | public / optional Bearer | `page` >= 1, `limit` 1-100 (default 10), `search` <= 100, `status` in `0\|1\|all`, `pagesId` / `usersGroupId` >= 0, `category` <= 250 |
 | GET | `/posts/:id` | public / optional Bearer | Numeric `id`; a `status = 0` post is 404 for guests |
 | POST | `/posts` | `admin`, `editor` | `title` required (<= 250); optional `slug`, `category`, `pagesId`, `usersGroupId`, `h1`-`h6`, `img`, `content`, `publishedDate`, `sorting` 0-32767, `status` |
@@ -649,7 +660,7 @@ Theme endpoints (`/themes`, `pages.themes` template list):
 
 * `GET /api/v1/themes` lists the template names accepted by `pages.themes`: every top-level
   `themes/view/<name>.ejs` file, without the extension, sorted alphabetically. Subfolders
-  (`partials/`, `auth/`, `error/`) and files whose name fails the safe-name rule
+  (`partials/`, `error/`) and files whose name fails the safe-name rule
   (`^[a-z0-9][a-z0-9_-]*$`, e.g. `posts copy.ejs`) are skipped, so the list matches what
   `resolvePageView`/`pageViewExists` accept (`system/helper/theme.js` -> `listPageViews`).
   The folder is read on every request (no cache), so a new or deleted `.ejs` shows up without a
@@ -709,15 +720,17 @@ CMS editor endpoints (`/cms`, generic content update):
   column is updated after `cleanHtml()`. `post`/`widget` rows also set `updateBy = req.user.id`
   and `updateDate = NOW()`; `label` has no audit columns.
 * Auth uses `authenticateSessionOrToken`: if an `Authorization: Bearer` header exists it follows the
-  normal JWT path; otherwise it reads `req.session.user` (from `POST /login`), re-loads the user from
+  normal JWT path; otherwise it reads `req.session.user` (from the website session bridge
+  `POST /api/v1/auth/session`), re-loads the user from
   the database, then `authorize('admin','editor')` enforces the role. This powers the Quill editor
   buttons in `themes/view/posts.ejs` (`[data-mirrel-editor][mirrel-data-json]` -> `/api/v1/cms/posts/:id`).
 
 Upload endpoint (`/uploads`, clipboard images for the Quill editor):
 
 * `POST /api/v1/uploads/clipboard` is the only upload route. It uses the same
-  `authenticateSessionOrToken` + `authorize('admin','editor')` gate as `/cms/*` (session cookie from
-  `POST /login` or Bearer JWT), so the browser editor works without putting a JWT in the page.
+  `authenticateSessionOrToken` + `authorize('admin','editor')` gate as `/cms/*` (website session
+  cookie from `POST /api/v1/auth/session` or Bearer JWT), so the browser editor works without
+  putting a JWT in the page.
 * Request is `multipart/form-data` with exactly one file in the field `image` (max 5 MB) plus the
   text fields `tableName` (required: `post`/`posts` normalized to `post`, or `widget`/`widgets`
   normalized to `widget`), `tableField` (optional, default `content`, only `content` accepted) and
@@ -810,10 +823,8 @@ section 11.
 | GET | `/post/:slug` | `themes/view/posts.ejs` (`?data=json` -> JSON) | same (`postDetail`) | same shape: `title`, `navigation`, `post` (published only), `page` (parent page or `null`), `related`, `posts` (`[]`), `search`/`category` (`''`), `pagination` (`null`) |
 | GET | `/p/<url>` | - | `system/controller/web/web.controller.js` (`legacy`) | 301 to `pageHref(page)` (`/<slug>`); 404 when nothing matches |
 | GET | `/artikel`, `/artikel/:slug` | - | inline `res.redirect(301)` in `system/router/web/index.js` | legacy article URLs -> `/post`, `/post/:slug` |
-| GET | `/login` | `themes/view/auth/login.ejs` | `system/controller/web/auth.controller.js` (`form`) | `title`, `errors`, `values`, `nextTarget`, `alert`, `navigation`, `sessionUser` |
-| POST | `/login` | same view on failure (`401`/`422`/`503`) | same (`login`) | validates `email`/`password`, writes `req.session.user` and redirects to `nextTarget` or `/akun` |
-| POST | `/logout` | - | same (`logout`) | `req.session.destroy()` + `clearCookie`, redirect `/login?logout=1` |
-| GET | `/akun` | `themes/view/auth/account.ejs` | same (`account`) with `requireSessionUser` | `title`, `sessionUser`, `sessionId` (8 chars), `navigation`; guests get `302 /login?next=%2Fakun` |
+| GET | `/login` | - | `system/controller/web/auth.controller.js` (`redirectToLogin`) | `302` to `<CMS_URL>/login` (`getCmsLoginUrl()`); no EJS form, the CMS Angular screen handles the credentials |
+| POST | `/logout` | - | same (`logout`) | `destroySession(req, res)` (`req.session.destroy()` + `clearCookie`) then `302` to `<CMS_URL>/logout`, which also drops the CMS JWT |
 | any | 404 | `themes/view/error/404.ejs` | `notFoundHandler` | `title`, `url` |
 | any | 500 | `themes/view/error/500.ejs` | `errorHandler` | `title`, `url`, `statusCode`, `message`, `stack` (dev only) |
 
@@ -831,8 +842,8 @@ View rules:
   `category`, `pagination`, `login`) — do not re-add `typeof` guards or alias copies such as
   `postDetail`/`postList`; extend `postViewLocals` instead.
 * Global locals come from `server.js`: `currentPath`, `year`, `appName`, `formatDate`,
-  `truncate`, `plainText`, `pageHref`, `postHref`, and `login` (Boolean, true when
-  `req.session.user` exists). `navbar.ejs` reads `currentPath`;
+  `truncate`, `plainText`, `pageHref`, `postHref`, `apiUrl`, `cmsUrl` (`getCmsUrl()`), and
+  `login` (Boolean, true when `req.session.user` exists). `navbar.ejs` reads `currentPath`;
   `footer.ejs` reads `year`; the post card markup is written **inline** in `pages.ejs`,
   `posts.ejs` and `home.ejs` (no `post-card` partial) and needs `formatDate`, `truncate`,
   `plainText`, and `postHref` (canonical `/<pageSlug>/<postSlug>` link).
@@ -843,7 +854,6 @@ View rules:
   renders an empty menu instead of breaking the page.
 * Include paths are **relative to the file doing the include**:
   * `themes/view/home.ejs`, `themes/view/pages.ejs`, `themes/view/posts.ejs` -> `include('partials/head')`
-  * `themes/view/auth/*.ejs` -> `include('../partials/head')`
   * `themes/view/error/*.ejs` -> `include('../partials/head')`
 * Page views are resolved from `pages.themes` by `system/helper/theme.js`
   (`resolvePageView(theme, viewsDir)`): `home` -> `themes/view/home.ejs`, any other safe name ->
@@ -887,16 +897,20 @@ View rules:
   fallback), posts by `:slug` (`postModel.findBySlug`); `/:pageSlug/:postSlug` passes
   `{ pagesId }` so a post of another page is 404. Guests never see `status = 0` posts or Disable (0)
   / hidden pages; Unlisted (2) pages are reachable by direct URL but not listed in the navigation.
-  Route order matters: `/post`, `/artikel`, `/p/*`, `/login`, `/logout`, `/akun` are
+  Route order matters: `/post`, `/artikel`, `/p/*`, `/login`, `/logout` are
   registered before the `/:pageSlug` catch-all, so those slugs are reserved.
 * `navbar.ejs` renders `login` (global Boolean from `server.js`) and `sessionUser` (set by
-  `loadSessionUser`): a **Masuk** ("Sign in") link for guests, or the user name + a `POST /logout` form when
+  `loadSessionUser`): a **Sign in** link (`/login`) for guests, or the user name linking to
+  `<%= cmsUrl %>/home` + a `POST /logout` form (*Sign out*) when
   logged in. Views must not assume `sessionUser` is defined (`error/404` renders outside the web
   router); use `typeof sessionUser !== 'undefined'`. The `login` global is set for every EJS
   render, so `if (login)` works without a guard outside the web router.
 * Website auth is session-based, API auth is JWT-based: `req.session.user = { id, name, email,
-  role, loginAt }` (never the password hash), the session id is regenerated on login, and the
-  `next` query/body value is limited to internal paths (no `//host`). Protect a page by adding
+  role, loginAt }` (never the password hash). The session is created only by
+  `POST /api/v1/auth/session` (Bearer JWT from the CMS Angular login -> `storeSessionUser`, which
+  regenerates the session id) and removed by `POST /logout` or `DELETE /api/v1/auth/session`
+  (`destroySession`); `GET /login` and `requireSessionUser` redirect to `<CMS_URL>/login`, so there
+  is no user-supplied redirect target anymore. Protect a page by adding
   `requireSessionUser` to its route. The default store is `MemoryStore`, so sessions die on restart.
 * Static assets live in `public/` and are served from `/`; login-only system assets live in
   `system/public/` and are served at `/system/...` (guests get `404`), except the public
@@ -1040,14 +1054,15 @@ Invoke-WebRequest http://localhost:3999/artikel -UseBasicParsing | Select-Object
 try { Invoke-WebRequest http://localhost:3999/tidak-ada -UseBasicParsing | Out-Null } catch { "404 check: $($_.Exception.Response.StatusCode.value__)" }   # expect 404
 try { Invoke-WebRequest http://localhost:3999/tentang-kami/panduan-cepat-rest-api-dengan-jwt -UseBasicParsing | Out-Null } catch { "cross-page post check: $($_.Exception.Response.StatusCode.value__)" }   # expect 404
 
-# 4. Login website (session): guest -> form, login -> /akun, logout -> session cleared
-Invoke-WebRequest http://localhost:3999/login -UseBasicParsing | Select-Object StatusCode            # 200
-try { Invoke-WebRequest http://localhost:3999/akun -UseBasicParsing | Out-Null } catch { "guest /akun: $($_.Exception.Response.StatusCode.value__)" }   # 302
+# 4. Login website (session) lewat CMS: /login redirect, session bridge, /logout clear + redirect CMS
+curl.exe -s -o NUL -w "%{http_code} %{redirect_url}`n" http://localhost:3999/login          # 302 http://localhost:4200/login (CMS_URL)
+curl.exe -s -o NUL -w "%{http_code}`n" http://localhost:3999/akun                          # 404 (route removed)
+$token = (Invoke-RestMethod http://localhost:3999/api/v1/auth/login -Method Post -ContentType 'application/json' -Body '{"email":"admin@mirrel9.local","password":"Admin#12345"}').data.token
 $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
-Invoke-WebRequest http://localhost:3999/login -Method Post -WebSession $s -UseBasicParsing -Body @{ email='admin@mirrel9.local'; password='Admin#12345' } | Select-Object StatusCode   # 200 (follows the redirect to /akun)
-(Invoke-WebRequest http://localhost:3999/akun -WebSession $s -UseBasicParsing).Content -match 'Akun Saya'                 # True (heading "Akun Saya" = "My Account")
-Invoke-WebRequest http://localhost:3999/logout -Method Post -WebSession $s -UseBasicParsing | Out-Null
-try { Invoke-WebRequest http://localhost:3999/akun -WebSession $s -UseBasicParsing | Out-Null } catch { "after logout /akun: $($_.Exception.Response.StatusCode.value__)" }   # 302
+Invoke-RestMethod http://localhost:3999/api/v1/auth/session -Method Post -WebSession $s -Headers @{ Authorization = "Bearer $token" } | Out-Null   # sets cookie mirrel9.sid
+(Invoke-WebRequest http://localhost:3999/ -WebSession $s -UseBasicParsing).Content -match 'nav-logout'          # True (signed-in navbar)
+curl.exe -s -o NUL -w "%{http_code} %{redirect_url}`n" -b $s -X POST http://localhost:3999/logout   # 302 http://localhost:4200/logout
+curl.exe -s -o NUL -w "%{http_code}`n" -X DELETE http://localhost:3999/api/v1/auth/session   # 200 (website session cleared)
 
 # 5. Stop the temporary server
 Stop-Process -Id $p.Id -Force; Remove-Item Env:PORT
@@ -1086,6 +1101,12 @@ Additional checks when relevant:
   (currently Quill 2.0.3 in `system/view/admin/partials/cms-footer.ejs`) or vendored
   in `public/assets/vendor/`.
 - [ ] Body size limits (`1mb`) and pagination caps preserved.
+- [ ] CORS stays credential-scoped: an origin is reflected only when it is listed in
+  `CORS_ORIGINS`/`CMS_URL`, and `Access-Control-Allow-Origin: *` is never combined with
+  `Access-Control-Allow-Credentials: true`.
+- [ ] Website session is created only by `POST /api/v1/auth/session` (Bearer + `authenticate`) and
+  destroyed by `POST /logout` / `DELETE /api/v1/auth/session`; `GET /login` and
+  `requireSessionUser` redirect to `<CMS_URL>/login` (no user-supplied redirect target).
 - [ ] Uploads: `POST /api/v1/uploads/clipboard` keeps `authorize('admin','editor')`, multer
   `memoryStorage`, field `image`, the 5 MB limit, the magic-byte re-check in the controller,
   UUID filenames (never the client filename, stored in `clipboard.fileName`), and the
@@ -1098,7 +1119,7 @@ Additional checks when relevant:
 | Symptom | Cause | Fix |
 | --- | --- | --- |
 | `Failed to lookup view "home"` / `ENOENT` after restructuring | View moved or `res.render` path stale; a long-running `node` process keeps a cached view | Match the real file path under `themes/view/`, then restart the process |
-| `Could not find the include file ...` | include path must be relative to the including file (`partials/...` from `themes/view/`, `../partials/...` from `themes/view/auth/` or `themes/view/error/`) | Adjust the path, not the views root |
+| `Could not find the include file ...` | include path must be relative to the including file (`partials/...` from `themes/view/`, `../partials/...` from `themes/view/error/`) | Adjust the path, not the views root |
 | Page still renders `themes/view/pages.ejs` although `pages.themes` is set | theme file `themes/view/<themes>.ejs` is missing, the name has characters outside `[a-z0-9_-]`, or the running `node` process predates the change | create the view file with a safe name and restart the process; unknown themes only log `[WEB] Tema "..." tidak ditemukan` (theme "..." not found) once and fall back to `pages` |
 | Theme controller file ignored / 500 on a view | `themes/controller/<view>.controller.js` does not export a function (warns once: `harus mengekspor function` = "must export a function"), or the exported function threw | export `async (locals, context) => ({ ... })`; runtime/syntax errors surface as `error/500` and are logged by `errorHandler` - fix the controller file, then reload |
 | `?data=json` still returns HTML | the running `node` process predates `system/helper/request.js`, or the query value is not exactly `json` | restart the process and call `/?data=json` (case-insensitive) |
@@ -1113,11 +1134,13 @@ Additional checks when relevant:
 | Unpublished post 404 although it exists | guest request or web route | expected; authenticate / set `status = 1` |
 | `/p/<url>` always 404 | `pages.url` differs from the requested path, or the page is `status = 0` / `presence = 0` | `/p/<url>` now 301-redirects to `/<slug>`; check `SELECT id,slug,url,status,presence FROM pages` and open `/<slug>` |
 | `/<slug>` 404 although the row exists | the page is `status = 0` (Disable) or `presence = 0`, or the slug is NULL | set `status = 1` (or `2` for Unlisted), `presence = 1`, and fill `pages.slug` (`npm run db:setup` adds the column/index) |
-| A page's slug never resolves | slug collides with a reserved route (`post`, `artikel`, `p`, `login`, `logout`, `akun`, `install`, `api`, `assets`) | choose another slug; reserved paths are matched by earlier routes |
-| `POST /login` always `401` with the demo credentials | the database was seeded with other `ADMIN_EMAIL` / `ADMIN_PASSWORD` values, or the user row was changed | `SELECT id,email,role FROM users`; re-seed (`npm run db:setup`) or update the password through the API |
+| A page's slug never resolves | slug collides with a reserved route (`post`, `artikel`, `p`, `login`, `logout`, `install`, `api`, `assets`) | choose another slug; reserved paths are matched by earlier routes |
+| `POST /api/v1/auth/login` always `401` with the demo credentials | the database was seeded with other `ADMIN_EMAIL` / `ADMIN_PASSWORD` values, or the user row was changed | `SELECT id,email,role FROM users`; re-seed (`npm run db:setup`) or update the password through the API |
+| The website navbar still shows **Sign in** after logging in at the CMS | the CMS `POST /api/v1/auth/session` call did not store the cookie: origin missing from `CMS_URL`/`CORS_ORIGINS`, `withCredentials` not sent, or the cookie blocked (see the cookie notes above) | check the response has `Access-Control-Allow-Origin: <cms origin>` + `Access-Control-Allow-Credentials: true` and `Set-Cookie: mirrel9.sid=...`, then reload the EJS page |
 | Logged in, but the next request is a guest again | cookie not sent: `NODE_ENV=production` forces `secure: true` on plain HTTP, the request is a cross-site iframe while the cookie is `SameSite=Lax` (default, or the HTTP fallback of `SESSION_COOKIE_SAMESITE=none`), or the browser blocks third-party cookies | serve HTTPS (behind a TLS proxy set `TRUST_PROXY`), set `SESSION_COOKIE_SAMESITE=none`, or allow cookies in the iframe |
 | Session disappears after a restart | default `MemoryStore` is in-process only | expected in development; use a persistent store (e.g. `express-mysql-session`) for production |
-| `/login` renders the 404 page or a page slug | auth router not mounted before the `/:pageSlug` catch-all | keep `router.use('/', authRouter)` above `router.get('/:pageSlug', ...)` in `system/router/web/index.js` |
+| `GET /login` renders the 404 page or a page slug | auth router not mounted before the `/:pageSlug` catch-all | keep `router.use('/', authRouter)` above `router.get('/:pageSlug', ...)` in `system/router/web/index.js` |
+| `GET /login` shows no form at all | expected: the website login is the Angular CMS screen (`CMS_URL`), the server only redirects | open the CMS login screen, or point `CMS_URL` at the right origin |
 | `sessionUser is not defined` in a view | view rendered outside the web router (e.g. an error page) | guard with `typeof sessionUser !== 'undefined'` as `partials/navbar.ejs` does |
 | `Unknown column 'p.slug' in 'field list'` | older database without `pages.slug` | run `npm run db:setup` (it runs `syncPagesSchema`) or `ALTER TABLE pages ADD COLUMN slug VARCHAR(250) NULL, ADD UNIQUE INDEX uq_pages_slug (slug)` |
 | `Unknown column 'p.h6' in 'field list'` | older `post` table without `h6` | run `npm run db:setup` (it runs `syncPostSchema`) or `ALTER TABLE post ADD COLUMN h6 MEDIUMTEXT NOT NULL AFTER h5` |
@@ -1151,6 +1174,7 @@ Add API feature : schema -> model -> system/controller/api -> validation -> syst
 Add web page    : system/controller/web -> system/router/web -> themes/view + partials -> optional themes/controller/<view>.controller.js -> public/assets
 Menu entry      : insert a `pages` row (status=1, presence=1) -> navigation loads automatically
 Auth            : authenticate / optionalAuthenticate / authorize('admin','editor')
+Website login   : GET /login -> 302 <CMS_URL>/login ; CMS calls POST /api/v1/auth/session (Bearer + withCredentials) -> req.session.user + cookie mirrel9.sid ; POST /logout -> destroySession -> 302 <CMS_URL>/logout
 Errors          : throw new HttpError(status, message[, errors]) inside asyncHandler
 Respond         : success(res, data, msg[, meta]) | created(res, data, msg) | fail(res, code, msg[, errors])
 Paginate        : getPagination(req.query, { defaultLimit, maxLimit }) + buildMeta({ page, limit, total })

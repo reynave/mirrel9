@@ -2,17 +2,17 @@
   <div class="container header-inner">
     <a class="brand" href="/">
       <span class="brand-mark">M9</span>
-      <span class="brand-text">MIRREL<small>CMS versi 9</small></span>
+      <span class="brand-text">MIRREL<small>CMS version 9</small></span>
     </a>
 
-    <nav class="site-nav" aria-label="Navigasi utama">
-      <a href="/" class="<%= currentPath === '/' ? 'active' : '' %>">Beranda</a>
+    <nav class="site-nav" aria-label="Main navigation">
+      <a href="/" class="<%= currentPath === '/' ? 'active' : '' %>">Home</a>
       <%#
-        Menu dari tabel pages (status = 1 & presence = 1), landing page dilewati.
+        Menu from the pages table (status = 1 & presence = 1); the landing page is skipped.
         `navigation` comes from the page locals (web.controller.renderPage);
-        route web lain memakai fallback middleware/navigation.middleware.js.
-        Pohon diratakan di sini supaya cukup satu forEach (tanpa partial rekursif);
-        `depth` hanya menentukan class `nav-level-N`, markupnya tetap satu baris link.
+        other web routes use the fallback in middleware/navigation.middleware.js.
+        The tree is flattened here so a single forEach is enough (no recursive partial);
+        `depth` only picks the `nav-level-N` class, the markup stays one link row.
       %>
       <%
         const flattenNav = (nodes, depth = 0, out = []) => {
@@ -33,14 +33,18 @@
       <% }) %>
       <a href="/post" class="<%= currentPath.startsWith('/post') ? 'active' : '' %>">Post</a>
       <a href="/api/v1/health" target="_blank" rel="noopener">API Health</a>
-      <%# Status login website: `login` global boolean dari server.js, nama dari sessionUser %>
+      <%#
+        Website login state: `login` global boolean from server.js, the name from sessionUser.
+        The account link opens the CMS dashboard (`cmsUrl` from system/helper/cms.js); `/login`
+        and `/logout` redirect to the CMS Angular login/logout screens.
+      %>
       <% if (typeof login !== 'undefined' && login) { %>
-        <a href="/akun" class="<%= currentPath.startsWith('/akun') ? 'active' : '' %>"><%= typeof sessionUser !== 'undefined' && sessionUser ? sessionUser.name : 'Akun' %></a>
+        <a href="<%= cmsUrl %>/home" target="_blank" rel="noopener"><%= typeof sessionUser !== 'undefined' && sessionUser ? sessionUser.name : 'Account' %></a>
         <form class="nav-logout" method="post" action="/logout">
-          <button class="nav-logout-btn" type="submit">Keluar</button>
+          <button class="nav-logout-btn" type="submit">Sign out</button>
         </form>
       <% } else { %>
-        <a href="/login" class="<%= currentPath === '/login' ? 'active' : '' %>">Masuk</a>
+        <a href="/login">Sign in</a>
       <% } %>
     </nav>
   </div>

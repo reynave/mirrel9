@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
   <%- include('partials/head') %>
 </head>
@@ -12,7 +12,7 @@
     // is used directly by key name. Only `trail` needs a variable because the
     // filtered result is used twice: for the items and for `trail.length`
     // (detecting the last item). The landing page is skipped because it is
-    // already represented by the "Beranda" link.
+    // already represented by the "Home" link.
     const trail = (breadcrumb || []).filter((item, index) => !(index === 0 && Number(item.landingPage) === 1));
   %>
 
@@ -21,8 +21,8 @@
     <section class="page-head">
       <div class="container">
         <nav class="breadcrumb" aria-label="Breadcrumb">
-          <%# The landing page is already represented by the Beranda link, so do not repeat it %>
-          <a href="/">Beranda</a>
+          <%# The landing page is already represented by the Home link, so do not repeat it %>
+          <a href="/">Home</a>
           <% trail.forEach((item, index) => { %>
             <span aria-hidden="true">/</span>
             <% if (index === trail.length - 1) { %>
@@ -35,7 +35,7 @@
 
         <h1><%= page.name %></h1>
         <p>
-          <%= page.metadataDescription || 'Halaman navigator dari tabel pages, berisi post yang menempel lewat pagesId.' %>
+          <%= page.metadataDescription || 'Navigator page from the pages table, holding the posts attached through pagesId.' %>
         </p>
       </div>
     </section>
@@ -80,7 +80,7 @@
 
         <% if (children && children.length) { %>
           <div class="page-children">
-            <span class="muted">Sub halaman:</span>
+            <span class="muted">Sub-pages:</span>
             <% children.forEach((item) => { %>
               <a class="page-link" href="<%= pageHref(item) %>"><%= item.name %></a>
             <% }) %>
@@ -89,10 +89,10 @@
 
         <% if (!posts || !posts.length) { %>
           <div class="empty-state">
-            <h3>Halaman ini belum memiliki post</h3>
+            <h3>This page has no posts yet</h3>
             <p>
-              Tambahkan konten lewat <code>POST /api/v1/posts</code> dengan
-              <code>pagesId = <%= page.id %></code>, atau lihat semua post di
+              Add content through <code>POST /api/v1/posts</code> with
+              <code>pagesId = <%= page.id %></code>, or see all posts at
               <a href="/post">/post</a>.
             </p>
           </div>
@@ -109,7 +109,7 @@
                   <a href="<%= postHref(item) %>"><%- item.title %></a>
                 </h3>
                 <p><%= truncate(plainText(item.content), 150) %></p>
-                <a class="link" href="<%= postHref(item) %>">Baca selengkapnya &rarr;</a>
+                <a class="link" href="<%= postHref(item) %>">Read more &rarr;</a>
               </article>
             <% }) %>
           </div>
@@ -118,16 +118,16 @@
             <div class="pagination">
               <div>
                 <% if (pagination.hasPrevPage) { %>
-                  <a class="page-link" href="<%= pageHref(page) %>?page=<%= pagination.page - 1 %>">&larr; Sebelumnya</a>
+                  <a class="page-link" href="<%= pageHref(page) %>?page=<%= pagination.page - 1 %>">&larr; Previous</a>
                 <% } %>
               </div>
               <p class="page-info">
-                Halaman <%= pagination.page %> dari <%= pagination.totalPages || 1 %>
-                &middot; <%= pagination.total %> post
+                Page <%= pagination.page %> of <%= pagination.totalPages || 1 %>
+                &middot; <%= pagination.total %> posts
               </p>
               <div>
                 <% if (pagination.hasNextPage) { %>
-                  <a class="page-link" href="<%= pageHref(page) %>?page=<%= pagination.page + 1 %>">Berikutnya &rarr;</a>
+                  <a class="page-link" href="<%= pageHref(page) %>?page=<%= pagination.page + 1 %>">Next &rarr;</a>
                 <% } %>
               </div>
             </div>

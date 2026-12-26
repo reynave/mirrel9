@@ -43,4 +43,10 @@ router.get('/me', authenticate, authController.profile);
 // POST /api/v1/auth/logout
 router.post('/logout', authenticate, authController.logout);
 
+// POST /api/v1/auth/session — simpan session website (cookie mirrel9.sid) dari Bearer token CMS
+router.post('/session', authenticate, authController.createSession);
+
+// DELETE /api/v1/auth/session — hapus session website (dipanggil layar logout CMS)
+router.delete('/session', authController.destroySession);
+
 module.exports = router;

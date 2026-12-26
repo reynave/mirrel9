@@ -26,6 +26,19 @@
   `themes/view/partials/head.ejs` for every visitor so guest cards stay styled too.
   Include this partial at the end of <body> only when login is true.
 %>
+<link rel="stylesheet" href="/system/styles/drag-and-drop.css">
+<%# Global REST API base URL for browser scripts is loaded from /env.js (route in
+    server.js): it contains `const apiUrl = '/api/v1';` and `window.apiUrl = apiUrl;`.
+    Scripts loaded after this can use `apiUrl` or `window.apiUrl`,
+    e.g. fetch(`${window.apiUrl}/health`). %>
+<script src="/env.js"></script>
+<%# Preview URL bridge: when the website is framed by the Angular CMS Home <iframe>,
+    this script sends the current page URL to the parent with postMessage so the
+    `URL: ...` text in the CMS top navigator follows navigation inside the iframe.
+    Outside an iframe (opened directly) the script does nothing. %>
+<script src="/assets/js/preview-bridge.js" defer></script>
+
+
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" integrity="sha384-ecIckRi4QlKYya/FQUbBUjS4qp65jF/J87Guw5uzTbO1C1Jfa/6kYmd6dXUF6D7i" crossorigin="anonymous">
 <link rel="stylesheet" href="/system/styles/quill-editor-custom.css">
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js" integrity="sha384-utBUCeG4SYaCm4m7GQZYr8Hy8Fpy3V4KGjBZaf4WTKOcwhCYpt/0PfeEe3HNlwx8" crossorigin="anonymous"></script>

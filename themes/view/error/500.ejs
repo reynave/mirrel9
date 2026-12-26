@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
   <%- include('../partials/head') %>
 </head>
@@ -11,13 +11,13 @@
       <div class="container">
         <div class="error-card">
           <p class="error-code"><%= typeof statusCode !== 'undefined' ? statusCode : 500 %></p>
-          <h1>Terjadi kesalahan</h1>
-          <p><%= typeof message !== 'undefined' ? message : 'Server tidak dapat memproses permintaan Anda.' %></p>
+          <h1>Something went wrong</h1>
+          <p><%= typeof message !== 'undefined' ? message : 'The server could not process your request.' %></p>
           <% if (typeof stack !== 'undefined' && stack) { %>
             <pre class="error-detail"><%= stack %></pre>
           <% } %>
           <p class="error-actions">
-            <a class="btn btn-primary" href="/">Kembali ke Beranda</a>
+            <a class="btn btn-primary" href="/">Back to Home</a>
           </p>
         </div>
       </div>

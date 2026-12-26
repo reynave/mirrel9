@@ -16,7 +16,7 @@ const { getNavigationRows } = require('../../middleware/navigation.middleware');
 /**
  * Built-in web (SSR) controller for every public route of the website:
  * `/`, `/<pageSlug>`, `/<pageSlug>/<postSlug>`, `/post`, `/post/:slug` and the
- * legacy `/p/<url>` redirect. `/login`, `/logout` and `/akun` stay in
+ * legacy `/p/<url>` redirect. `/login` and `/logout` stay in
  * `auth.controller.js`.
  *
  * Every handler builds one locals object, runs the matching theme controller

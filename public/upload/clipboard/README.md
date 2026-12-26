@@ -28,7 +28,7 @@ and are ignored by `.gitignore` (`public/upload/clipboard/*` except
 | Middleware | `system/middleware/upload.middleware.js` (`uploadClipboardImage`, multer `memoryStorage`) then `system/validation/upload.validation.js` (`clipboardRules`) + `validate` |
 | Controller | `system/controller/api/upload.controller.js` (`clipboard`) |
 | Model | `system/model/clipboard.model.js` (`create`, `findById` for the `clipboard` table) |
-| Auth | `authenticateSessionOrToken` + `authorize('admin', 'editor')`: website login session cookie (`POST /login`) or `Authorization: Bearer <JWT>`; other roles get `403`, guests `401` |
+| Auth | `authenticateSessionOrToken` + `authorize('admin', 'editor')`: website session cookie `mirrel9.sid` (created by `POST /api/v1/auth/session`) or `Authorization: Bearer <JWT>`; other roles get `403`, guests `401` |
 | Body | `multipart/form-data`: file in the field `image`, plus text fields `tableName` (required: `post`/`posts` stored as `post`, or `widget`/`widgets` stored as `widget`), `tableField` (optional, default `content`, only `content` accepted), `tableId` (required: existing `post.id` or `widget.id`) |
 | Size limit | 5 MB per file (`MAX_FILE_SIZE = 5 * 1024 * 1024`) |
 | Allowed types | PNG, JPEG, GIF, WebP - the request `Content-Type` must be `image/png`, `image/jpeg`, `image/gif`, or `image/webp`, and the stored bytes must match a real image signature (magic bytes) for one of those four formats |

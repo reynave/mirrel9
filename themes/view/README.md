@@ -17,9 +17,8 @@ belongs to a view.
 | `pages.ejs` | `renderPage` — default for `/<slug>`; also `themes` empty, `default`, or missing/unsafe theme file | page shape |
 | `posts.ejs` | `postList` (`/post`), `postDetail` (`/post/:slug`), `postDetailByPage` (`/<pageSlug>/<postSlug>`) | post shape (list + detail from one shape) |
 | `about.ejs` | example custom view (`pages.themes = about`) | page shape |
-| `partials/` | `<%- include('partials/<name>') %>` — `head`, `navbar`, `footer` | reads `title`, `navigation`, `currentPath`, `login`, `sessionUser`, `year` |
+| `partials/` | `<%- include('partials/<name>') %>` — `head`, `navbar`, `footer` | reads `title`, `navigation`, `currentPath`, `login`, `sessionUser`, `cmsUrl`, `year` |
 | `error/` | `system/middleware/error.middleware.js` — `404.ejs`, `500.ejs` | error locals |
-| `auth/` | `web.controller` auth routes (`/login`, `/akun`) — `login.ejs`, `account.ejs` | auth locals |
 | `README.md` | — | this file |
 
 ## How data reaches a view (inheritance)
@@ -47,7 +46,7 @@ Key points:
   + warning. The same name selects the theme controller.
 - `GET /api/v1/themes` (admin/editor, Bearer or session) returns the same top-level view names
   in alphabetical order without `.ejs` (`["about","home","pages","posts"]`); it backs the CMS
-  Themes select. Subfolders (`partials/`, `auth/`, `error/`) and names that fail the safe-name
+  Themes select. Subfolders (`partials/`, `error/`) and names that fail the safe-name
   rule (e.g. `posts copy.ejs`) are not listed, so only add a top-level `<name>.ejs` file when a
   new selectable page template is wanted.
 - Route -> locals builder: `/` and `/<slug>` use `renderPage`; `/post`, `/post/:slug`,
@@ -173,8 +172,31 @@ per upload inserted into `clipboard`; see `public/upload/clipboard/README.md`.
 
 ## Global variables (available in every EJS view, no controller needed)
 
-`currentPath`, `year`, `appName`, `login`, `sessionUser`, `formatDate(value, { withTime })`,
+`currentPath`, `year`, `appName`, `login`, `sessionUser`, `apiUrl`, `cmsUrl` (origin of the Angular
+CMS, from `CMS_URL`), `formatDate(value, { withTime })`,
 `truncate(value, length = 160)`, `plainText(value)`, `pageHref(page)`, `postHref(post)`.
+
+Website login lives in the Angular CMS: `GET /login` redirects to `<CMS_URL>/login`, `POST /logout`
+clears the session and redirects to `<CMS_URL>/logout`, and the CMS creates the website session
+through `POST /api/v1/auth/session`.
+
+## Preview URL bridge (CMS iframe)
+
+The Angular CMS embeds this website in an `<iframe>` on its Home screen and prints the URL of the page
+that is open inside it in the top navigator. `partials/head.ejs` loads `/assets/js/preview-bridge.js`
+(source: `public/assets/js/preview-bridge.js`) for every view. When the site is framed
+(`window.parent !== window`) the script sends `{ type: 'mirrel9:preview-url', url: location.href }` to
+the parent with `postMessage`:
+
+- once the page is ready (`DOMContentLoaded`) — covers every server-side navigation;
+- after `history.pushState`/`replaceState`, `popstate`, and `hashchange` — covers single-page changes;
+- in answer to `{ type: 'mirrel9:preview-url-request' }`, which the CMS sends after the iframe `load`
+  event; the answer is addressed to `event.origin` (the page that asked).
+
+Opened directly (not framed) the script does nothing and it never changes the markup or behavior. Keep
+the message type names as they are — they are the contract with
+`mirrel9-cms-ng21/src/app/core/services/site-preview.service.ts`. A standalone template with its own
+`<head>` (no `partials/head.ejs`) gets no bridge, so the CMS keeps showing its configured preview URL.
 
 ## Debugging with `?data=json`
 
@@ -201,8 +223,9 @@ This is the fastest way to inspect available variables without reading HTML.
 4. **No inline CSS/JS.** Put assets in `public/` and reference them with `/assets/...` or
    `/upload/...`; pin CDN versions with SRI (see `partials/head.ejs`).
 5. **Shared markup goes in `partials/`**; do not overwrite another page's assets/partials.
-6. **All code and comments in English** (comments, `<%# ... %>`, developer logs). UI copy and
-   database content may stay in Indonesian when the site requires it.
+6. **All code, comments and UI copy in English** (comments, `<%# ... %>`, developer logs,
+   visible text, `aria-label`/`alt`/placeholder, `<html lang="en">`). Database content (seeded
+   page names/slugs, post rows) is data, not view markup, so it stays as stored in the database.
 7. Do not edit `system/**` or `server.js`; the theme layer cannot register new routes.
 
 ## Related documents

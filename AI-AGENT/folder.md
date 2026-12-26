@@ -34,8 +34,7 @@ server/
 │       ├── pages.ejs        # default template for /<slug> pages
 │       ├── posts.ejs        # post list + detail
 │       ├── partials/        # head, navbar, footer
-│       ├── error/           # 404.ejs, 500.ejs
-│       └── auth/            # login.ejs, account.ejs
+│       └── error/           # 404.ejs, 500.ejs
 ├── .env                     # local configuration (never commit)
 └── server.js                # Express bootstrap - not meant to be edited by users
 

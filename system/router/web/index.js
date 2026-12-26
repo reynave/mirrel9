@@ -12,7 +12,7 @@ router.use(loadSessionUser);
 // Navigation menu (table pages) available in every website view
 router.use(loadNavigation);
 
-// Website session authentication: /login, /logout, /akun
+// Website session authentication: /login (redirect to the Angular CMS login) and /logout.
 // Must be mounted before the catch-all /:pageSlug so "login" is not resolved as a page slug.
 router.use('/', authRouter);
 
