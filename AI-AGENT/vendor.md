@@ -12,9 +12,11 @@ and the widget grid in `themes/view/pages.ejs` loads Packery 3.0.0 + Draggabilly
 
 Every CDN tag uses a pinned version + SRI `integrity` sha384 + `crossorigin="anonymous"`.
 `system/view/admin/partials/cms-footer.ejs` also loads
-`<script src="/system/js/cms-editor.js"></script>` and is included at the end of
-`themes/view/posts.ejs` (and the example `themes/view/about.ejs`) through
-`<%- include('./../../system/view/admin/partials/cms-footer') %>`. The footer is an internal
+`<script src="/system/js/cms-editor.js"></script>`. `server.js` renders that partial once at
+startup and sends it as the global view variable `cmsFooter` (the markup when `login` is true,
+`''` for guests), so views such as `themes/view/posts.ejs` and `themes/view/home.ejs` simply
+print `<%- cmsFooter %>` before `</body>`; `themes/view/pages.ejs` still wraps
+`<%- include('./../../system/view/admin/partials/cms-footer') %>` in `if (login)`. The footer is an internal
 system partial (`system/view/admin/partials/`, do not edit it from a theme). CSP is disabled in
 `server.js` (`contentSecurityPolicy: false`) so external CDNs can be used freely.
 The browser init lives in `system/public/js/cms-editor.js`: each `[data-mirrel-editor]` holder
@@ -42,11 +44,12 @@ hash from the new CDN bytes) and update the table above.
 Packery + Draggabilly (UMD globals `Packery`, `Draggabilly`) are loaded right after Quill in
 `cms-footer.ejs` for the logged-in widget drag & drop grid in `themes/view/pages.ejs`: the
 widgets are a Bootstrap `<div class="row grid">` with `<div class="col-6 grid-item"
-data-id="...">` cards and, when logged in, a `<span class="drag-handle">` badge; their styles
+data-id="...">` cards and, when logged in, a `<span class="mirrel9-drag-handle">` badge (from
+`pagesWidgets[].action` in `themes/controller/pages.controller.js`, `''` for guests); their styles
 live in `/system/styles/drag-and-drop.css` (also linked for guests; it restores the Bootstrap
 flex row over the theme `.grid { display: grid }`). `cms-editor.js` initializes Packery
 (`itemSelector`/`columnWidth: '.grid-item'`, `gutter: 0` because a Packery gutter would not
-fit two `.col-6` items on one row) and binds each `.drag-handle` with Draggabilly;
+fit two `.col-6` items on one row) and binds each `.mirrel9-drag-handle` with Draggabilly;
 `dragItemPositioned` publishes `{ category, items: [{ id, sorting }] }` on
 `window.mirrelWidgetOrder`, logs it, dispatches the bubbling `mirrel:widget-order-change`
 event and saves it to `PUT /api/v1/widgets/sorting` (updates `widget.sorting` WHERE

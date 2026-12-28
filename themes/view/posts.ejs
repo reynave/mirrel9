@@ -221,10 +221,9 @@
 
   <%- include('partials/footer') %>
 
-  <%# Quill assets are only needed when logged in (asLogin wraps post.content in the full Quill widget). %>
-  <% if (typeof login !== 'undefined' && login) { %>
-    <%- include('./../../system/view/admin/partials/cms-footer') %>
-  <% } %>
+ 
 
+  <%# Quill assets are a global view local (`cmsFooter` from server.js: cms-footer markup when logged in, '' for guests). %>
+  <%- cmsFooter %>
 </body>
 </html>

@@ -1,7 +1,9 @@
 require('dotenv').config();
 
+const fs = require('fs');
 const path = require('path');
 const express = require('express');
+const ejs = require('ejs');
 const session = require('express-session');
 const helmet = require('helmet');
 const cors = require('cors');
@@ -178,6 +180,25 @@ app.get('/env.js', (req, res) => {
   ].join('\n'));
 });
 
+// ---------- cms-footer partial (Quill/editor assets) ----------
+// `system/view/admin/partials/cms-footer.ejs` hanya markup statis (tanpa locals),
+// jadi dirender sekali saat startup. `res.locals.cmsFooter` (middleware di bawah)
+// mengirim markup itu ke request yang login dan '' ke tamu, sehingga menjadi
+// variabel global view seperti `login`: view EJS mana pun bisa menulis
+// `<%- cmsFooter %>` tanpa pembungkus `if (login)`. Restart server setelah
+// mengubah isi partial tersebut.
+const CMS_FOOTER_PARTIAL = path.join(
+  __dirname, 'system', 'view', 'admin', 'partials', 'cms-footer.ejs'
+);
+let cmsFooterHtml = '';
+try {
+  cmsFooterHtml = ejs.render(fs.readFileSync(CMS_FOOTER_PARTIAL, 'utf8'), {}, {
+    filename: CMS_FOOTER_PARTIAL,
+  });
+} catch (error) {
+  console.warn(`[APP] Failed to render cms-footer partial: ${error.message}`);
+}
+
 // ---------- Global variables shared with every EJS view ----------
 app.use((req, res, next) => {
   res.locals.currentPath = req.path;
@@ -196,6 +217,10 @@ app.use((req, res, next) => {
   res.locals.cmsUrl = getCmsUrl();
   // Status login global untuk semua view EJS: true bila session login aktif.
   res.locals.login = Boolean(req.session && req.session.user);
+  // Aset editor (Quill, Packery/Draggabilly, cms-editor.js) hanya perlu saat
+  // login: markup `cms-footer` untuk session login aktif, '' untuk tamu.
+  // Global seperti `login`, jadi view mana pun bisa mencetak `<%- cmsFooter %>`.
+  res.locals.cmsFooter = res.locals.login ? cmsFooterHtml : '';
   next();
 });
 

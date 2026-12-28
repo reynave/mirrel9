@@ -17,7 +17,7 @@ belongs to a view.
 | `pages.ejs` | `renderPage` — default for `/<slug>`; also `themes` empty, `default`, or missing/unsafe theme file | page shape |
 | `posts.ejs` | `postList` (`/post`), `postDetail` (`/post/:slug`), `postDetailByPage` (`/<pageSlug>/<postSlug>`) | post shape (list + detail from one shape) |
 | `about.ejs` | example custom view (`pages.themes = about`) | page shape |
-| `partials/` | `<%- include('partials/<name>') %>` — `head`, `navbar`, `footer` | reads `title`, `navigation`, `currentPath`, `login`, `sessionUser`, `cmsUrl`, `year` |
+| `partials/` | `<%- include('partials/<name>') %>` — `head`, `navbar`, `footer` | reads `title`, `navigation`, `currentPath`, `year` |
 | `error/` | `system/middleware/error.middleware.js` — `404.ejs`, `500.ejs` | error locals |
 | `README.md` | — | this file |
 
@@ -114,19 +114,25 @@ page shape instead (theme taken from `pages.themes`).
   `h1`..`h6` become inline contenteditable widgets and
   `content` becomes the full Quill widget, with `mirrel-data-json` targeting table `widgets`
   (`PUT /api/v1/cms/widgets/:id`). Guests get the original values. `themes/view/pages.ejs`
-  prints those fields directly with `<%- %>` (no `if (login)` branch) and includes
-  `cms-footer` only when logged in. Its widget grid is simple Bootstrap markup (same
+  prints those fields directly with `<%- %>` (no `if (login)` branch) and prints the
+  global `cmsFooter` (Quill/Packery/Draggabilly assets + `cms-editor.js` from
+  `res.locals`; empty string for guests). Its widget grid is simple Bootstrap markup (same
   shape as `editor-test/drag-drop-bostrap.html`): `<div class="row grid"
   data-mirrel-widget-category="pagesWidgets">` is the
-  Packery container and every widget is `<div class="col-6 grid-item" data-id="<%= i.id %>">`;
-  when logged in each item also gets a `<span class="drag-handle">` badge and the
+  Packery container and every widget is `<div class="col-*.grid-item" data-id="<%= i.id %>">`;
+  when logged in each item also gets a `<span class="mirrel9-drag-handle">` badge and a
+  `<span class="mirrel9-delete-handle">Delete</span>` badge (confirm dialog, then
+  `DELETE /api/v1/widgets/:id` via `cms-editor.js`, page reload on success) - both are the
+  `action` property that `themes/controller/pages.controller.js` adds to every `pagesWidgets`
+  row (`''` when there is no login session), printed with `<%- i.action %>` (no `if (login)`
+  branch) plus the
   login-only **Add Widget** button (`data-mirrel-action="add-widget"`,
   `data-mirrel-widget-category="pagesWidgets"`) inside the
   `[data-mirrel-widget-grid-scope]` container with a `[data-mirrel-widget-status]`
   message element. Clicking it calls `POST /api/v1/widgets` with
   `{ category }` (global widget) and reloads the page; add `data-mirrel-pages-id="<id>"`
   to the button or scope container to attach the new widget to a page.
-  `cms-editor.js` finds the grid from the `.grid-item` children that have a `.drag-handle`
+  `cms-editor.js` finds the grid from the `.grid-item` children that have a `.mirrel9-drag-handle`
   and reorders them with Packery + Draggabilly; after `dragItemPositioned` it sends
   `{ category, items: [{ id, sorting }] }` to `PUT /api/v1/widgets/sorting`, which updates
   `widget.sorting` WHERE `category = ?` (and still emits `window.mirrelWidgetOrder` plus
@@ -139,14 +145,16 @@ page shape instead (theme taken from `pages.themes`).
   The system replaces those values with widget markup when logged in; guests get the original
   sanitized values. Never write `contenteditable` / `mirrel-data-json` markup in a theme view;
   `cms-editor.js` saves the focused inline field with `Ctrl+S` to its own column via
-  `PUT /api/v1/cms/posts/:id` (`{ field, content }`), using no Quill simple toolbar. Include the
-  Quill assets only when logged in:
+  `PUT /api/v1/cms/posts/:id` (`{ field, content }`), using no Quill simple toolbar. Print the
+  global `cmsFooter` variable before `</body>` - the Quill assets markup when logged in, `''`
+  for guests, so no `if (login)` branch is needed:
 
 ```ejs
-<% if (typeof login !== 'undefined' && login) { %>
-  <%- include('./../../system/view/admin/partials/cms-footer') %>
-<% } %>
+<%- cmsFooter %>
 ```
+
+`themes/view/pages.ejs` still wraps `<%- include('./../../system/view/admin/partials/cms-footer') %>`
+in `if (login)`; both render the same `cms-footer` markup.
 
 `cms-footer` loads, in order: `quill.snow.css` (CDN), the widget CSS
 `/system/styles/quill-editor-custom.css` (styles for the `.editor-widget` / `.editor-shell` /
@@ -154,7 +162,7 @@ page shape instead (theme taken from `pages.themes`).
 `.post-inline-editor` / `.post-inline-status` of `contenteditable.ejs`), `quill.js` (CDN),
 Packery 3.0.0 + Draggabilly 3.0.0 (CDN) and `/system/js/cms-editor.js`.
 The widget grid CSS `/system/styles/drag-and-drop.css` (styles for the `.row.grid` /
-`.grid-item` / `.drag-handle` widget markup in `pages.ejs` plus `.packery-drop-placeholder`
+`.grid-item` / `.mirrel9-drag-handle` widget markup in `pages.ejs` plus `.packery-drop-placeholder`
 and dragging states, and the rule that restores the Bootstrap flex row over the theme
 `.grid { display: grid }`) is linked from `partials/head.ejs` after `/assets/style.css` for
 every visitor; that one `/system` file is served publicly so guest widget cards keep the
@@ -174,11 +182,16 @@ per upload inserted into `clipboard`; see `public/upload/clipboard/README.md`.
 
 `currentPath`, `year`, `appName`, `login`, `sessionUser`, `apiUrl`, `cmsUrl` (origin of the Angular
 CMS, from `CMS_URL`), `formatDate(value, { withTime })`,
-`truncate(value, length = 160)`, `plainText(value)`, `pageHref(page)`, `postHref(post)`.
+`truncate(value, length = 160)`, `plainText(value)`, `pageHref(page)`, `postHref(post)`, and
+`cmsFooter` (the `system/view/admin/partials/cms-footer.ejs` markup - Quill/Packery/Draggabilly
+CDN tags + `/system/js/cms-editor.js` - when `login` is true, `''` for guests; print it with
+`<%- cmsFooter %>` before `</body>`).
 
 Website login lives in the Angular CMS: `GET /login` redirects to `<CMS_URL>/login`, `POST /logout`
 clears the session and redirects to `<CMS_URL>/logout`, and the CMS creates the website session
-through `POST /api/v1/auth/session`.
+through `POST /api/v1/auth/session`. Theme views do not render Sign in / Sign out controls
+(`partials/navbar.ejs` has no login markup); `login` and `sessionUser` stay available for views
+that need the login state (e.g. the Quill editor widgets).
 
 ## Preview URL bridge (CMS iframe)
 

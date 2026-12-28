@@ -906,28 +906,6 @@ table.endpoints code {
   color: var(--text-muted);
 }
 
-.site-nav .nav-logout {
-  margin: 0;
-}
-
-.nav-logout-btn {
-  padding: 8px 14px;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  background: var(--surface);
-  color: var(--text-muted);
-  font-family: inherit;
-  font-size: 0.94rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: background 0.15s ease, color 0.15s ease;
-}
-
-.nav-logout-btn:hover {
-  background: var(--surface-muted);
-  color: var(--text);
-}
-
 /* ---------- Editor widget + widget drag & drop styles moved to /system/styles/quill-editor-custom.css and /system/styles/drag-and-drop.css ---------- */
 /* (.editor-widget, .editor-shell, .editor-actions, .editor-status, .editor-output)
    That file is linked by system/view/admin/partials/cms-footer.ejs, so the widget

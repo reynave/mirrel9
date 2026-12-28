@@ -9,9 +9,9 @@ server/
 │   ├── middleware/          # auth, session, navigation, validate, upload (multer), error
 │   ├── model/               # SQL queries (db, user, page, post, label, widget, cms, clipboard)
 │   ├── public/              # system assets served at /system only when logged in
-│   │   ├── js/cms-editor.js        # Editor widgets + widget drag & drop grid
+│   │   ├── js/cms-editor.js        # Editor widgets + widget drag & drop grid + widget delete badge
 │   │   ├── styles/quill-editor-custom.css  # Editor widget styles
-│   │   ├── styles/drag-and-drop.css        # Widget grid drag & drop styles
+│   │   ├── styles/drag-and-drop.css        # Widget grid drag & drop + delete badge styles
 │   │   └── README.md
 │   ├── router/              # api/ and web/
 │   ├── validation/          # express-validator rule sets
@@ -19,7 +19,7 @@ server/
 │       └── admin/partials/  # internal partials (DO NOT EDIT; see its README.md)
 │           ├── quill-editor.ejs        # Quill widget, full toolbar (rendered by asLogin for post.content)
 │           ├── contenteditable.ejs     # Inline contenteditable widget (rendered by asLogin for title + h1..h6)
-│           ├── cms-footer.ejs        # Quill/Packery/Draggabilly CDN assets + cms-editor.js (included by theme views)
+│           ├── cms-footer.ejs        # Quill/Packery/Draggabilly CDN assets + cms-editor.js (server.js -> res.locals.cmsFooter)
 │           └── README.md         # Explanation of this internal partials folder
 ├── install/                 # /install wizard - DELETE THIS FOLDER WHEN DONE
 ├── themes/
@@ -51,8 +51,12 @@ EDIT RULES
 - All code and comments must be written in English (JSDoc, inline comments, EJS <%# ... %>
   comments, developer-facing logs/messages). User-facing UI copy and database content may stay
   in Indonesian when the site requires it. Update comments in any file you modify.
-- Theme views include the internal CMS footer only when needed (wrapped in `if (login)`):
-  <%- include('./../../system/view/admin/partials/cms-footer') %>
+- Theme views print the internal CMS footer with the global view variable `cmsFooter`
+  (`<%- cmsFooter %>` before `</body>`): it comes from `res.locals.cmsFooter` in `server.js`
+  (the `system/view/admin/partials/cms-footer.ejs` markup when `login` is true, `''` for guests),
+  so any view can use it without an `if (login)` wrapper (`themes/view/posts.ejs`,
+  `themes/view/home.ejs`); `themes/view/pages.ejs` still wraps
+  `<%- include('./../../system/view/admin/partials/cms-footer') %>` in `if (login)`.
   Editor widgets are rendered automatically by `asLogin(dataReturn)` for `post` rows and
   `asLoginWidgets(widgets, { login })` for `context.widgets(...)` rows: `content` uses the
   full-toolbar Quill widget (`quill-editor.ejs`), while `title` + `h1`..`h6` use
@@ -103,9 +107,11 @@ THEME CONTROLLER (themes/controller/<view>.controller.js)
             - models.label / page / post / user / widget -> ready-made queries
             - helpers.format / sanitize / slug / pagination / navigation / label / post / widgets / editor
 - Global variables from res.locals (currentPath, year, appName, formatDate,
-  truncate, plainText, pageHref, postHref, sessionUser, login) remain automatically
-  available in EJS without being returned by the controller. `login` is a boolean:
-  true when the website login session is active, false for guests.
+  truncate, plainText, pageHref, postHref, apiUrl, cmsUrl, sessionUser, login,
+  cmsFooter) remain automatically available in EJS without being returned by the
+  controller. `login` is a boolean: true when the website login session is active,
+  false for guests. `cmsFooter` is the Quill/editor asset markup of
+  `system/view/admin/partials/cms-footer.ejs` when logged in and '' for guests.
 - EJS views MUST NOT query the database; put queries in the theme controller and
   return the result as a variable for the view.
 - Example of a manual query in a theme controller:

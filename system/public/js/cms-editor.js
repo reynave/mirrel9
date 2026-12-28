@@ -56,7 +56,7 @@
  * `.row.grid` whose `.grid-item` children (`.col-6`, `data-id` from the widget
  * row) are laid out with Packery 3.0.0 (`columnWidth`/`itemSelector:
  * '.grid-item'`, `gutter: 0`, styles in `/system/styles/drag-and-drop.css`) and
- * each item with a `.drag-handle` (login-only) is made draggable with
+ * each item with a `.mirrel9-drag-handle` (login-only) is made draggable with
  * Draggabilly 3.0.0 (both scripts are loaded by cms-footer.ejs). On
  * `dragItemPositioned` the new visual order is collected as
  * `{ category, items: [{ id, sorting }] }` (`category` from the grid's
@@ -75,6 +75,13 @@
  * renders the new widget card. The optional `[data-mirrel-widget-status]`
  * element reports progress/errors.
  *
+ * Delete Widget handles (`themes/view/pages.ejs`): the login-only
+ * `.mirrel9-delete-handle` badge inside a `.grid-item` asks for confirmation, then
+ * sends `DELETE /api/v1/widgets/:id` (id from `data-mirrel-widget-id` or
+ * `data-id` of the `.grid-item`) with the session cookie and reloads the page
+ * on success so the deleted card disappears. Errors are shown in
+ * `[data-mirrel-widget-status]` and the handle becomes clickable again.
+ *
  * Editor HTML uses the same format as the `post.content` column (see cleanHtml
  * in system/helper/sanitize.js). The CMS endpoint accepts the session cookie
  * from /login or the Authorization: Bearer header. Ctrl+S (Cmd+S on macOS)
@@ -87,8 +94,11 @@
   const HOLDER_SELECTOR = '[data-mirrel-editor], .quill-editor, #quill-editor';
   const INLINE_SELECTOR = '[data-mirrel-contenteditable], [contenteditable="true"][mirrel-data-json]';
   const WIDGET_GRID_ITEM_SELECTOR = '.grid-item';
-  const WIDGET_DRAG_HANDLE_SELECTOR = '.drag-handle';
+  // Handle classes carry the `mirrel9-` prefix so custom template classes cannot
+  // collide with the login-only handles (top-level consts mirror the CSS names).
+  const WIDGET_DRAG_HANDLE_SELECTOR = '.mirrel9-drag-handle';
   const ADD_WIDGET_SELECTOR = '[data-mirrel-action="add-widget"]';
+  const DELETE_WIDGET_HANDLE_SELECTOR = '.mirrel9-delete-handle';
 
   // Clipboard image upload endpoint (admin/editor session or Bearer token).
   const UPLOAD_CLIPBOARD_URL = '/api/v1/uploads/clipboard';
@@ -139,7 +149,7 @@
 
   /**
    * Widget drag & drop grids: the parent of every `.grid-item` that renders the
-   * login-only `.drag-handle` (guest markup has no handle, so it is skipped).
+   * login-only `.mirrel9-drag-handle` (guest markup has no handle, so it is skipped).
    *
    * @returns {HTMLElement[]} widget drag & drop grid containers.
    */
@@ -159,11 +169,18 @@
     return Array.from(document.querySelectorAll(ADD_WIDGET_SELECTOR));
   }
 
+  /** @returns {HTMLElement[]} "Delete" handles rendered for logged-in users. */
+  function findDeleteWidgetHandles() {
+    return Array.from(document.querySelectorAll(DELETE_WIDGET_HANDLE_SELECTOR));
+  }
+
   const holders = findHolders();
   const inlineFields = findInlineFields();
   const widgetGrids = findWidgetGrids();
   const addWidgetButtons = findAddWidgetButtons();
-  if (!holders.length && !inlineFields.length && !widgetGrids.length && !addWidgetButtons.length) return;
+  const deleteWidgetHandles = findDeleteWidgetHandles();
+  if (!holders.length && !inlineFields.length && !widgetGrids.length
+    && !addWidgetButtons.length && !deleteWidgetHandles.length) return;
 
   /**
    * Find a control belonging to one editor: prefer the selector inside the
@@ -837,7 +854,7 @@
    *
    * `themes/view/pages.ejs` renders the widgets as a Bootstrap `.row.grid`
    * container whose `.grid-item` children (`.col-6`, `data-id`) are laid out by
-   * Packery and each item with a `.drag-handle` gets a Draggabilly instance. On
+   * Packery and each item with a `.mirrel9-drag-handle` gets a Draggabilly instance. On
    * `dragItemPositioned` the current visual order is collected as
    * `{ category, items: [{ id, sorting }] }`, stored on `window.mirrelWidgetOrder`,
    * fired as `mirrel:widget-order-change` on the grid, and saved to
@@ -1009,11 +1026,83 @@
     });
   }
 
+  /**
+   * Delete one widget through `DELETE /api/v1/widgets/:id` (same session
+   * cookie / Bearer auth as `POST /api/v1/widgets`).
+   *
+   * @param {string|number} id
+   * @returns {Promise<object>} JSON payload { success, message, data }
+   */
+  function deleteWidgetRequest(id) {
+    return apiRequest(`${WIDGET_CREATE_URL}/${encodeURIComponent(String(id))}`, {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+  }
+
+  /**
+   * Wire the login-only `.mirrel9-delete-handle` badges with one delegated document
+   * click listener. Clicking one asks for confirmation, reads the widget id
+   * from the closest `.grid-item` (`data-mirrel-widget-id` or `data-id`),
+   * sends `DELETE /api/v1/widgets/:id` and reloads the page on success so the
+   * server re-renders the grid without the deleted card. Status/errors go to
+   * `[data-mirrel-widget-status]`, matching the Add Widget button.
+   */
+  function initWidgetDeleteHandles() {
+    document.addEventListener('click', async (event) => {
+      const handle = event.target instanceof Element
+        ? event.target.closest(DELETE_WIDGET_HANDLE_SELECTOR)
+        : null;
+      if (!handle) return;
+
+      event.preventDefault();
+      if (handle.getAttribute('aria-busy') === 'true') return;
+
+      const item = handle.closest(WIDGET_GRID_ITEM_SELECTOR);
+      if (!item) return;
+
+      const scope = handle.closest('[data-mirrel-widget-grid-scope]') || document;
+      const statusEl = scope.querySelector('[data-mirrel-widget-status]');
+      const setStatus = (message) => {
+        if (statusEl) statusEl.textContent = message;
+      };
+
+      const id = String(
+        item.getAttribute('data-mirrel-widget-id') || item.getAttribute('data-id') || '',
+      ).trim();
+
+      if (!id) {
+        setStatus('Delete widget failed: missing widget id.');
+        console.error('[MIRREL] Delete widget skipped: missing widget id.');
+        return;
+      }
+
+      if (!window.confirm('Delete this widget? This cannot be undone.')) return;
+
+      handle.setAttribute('aria-busy', 'true');
+      item.setAttribute('aria-busy', 'true');
+      setStatus('Deleting widget...');
+
+      try {
+        const payload = await deleteWidgetRequest(id);
+        setStatus((payload && payload.message) || 'Widget deleted.');
+        window.location.reload();
+      } catch (error) {
+        handle.removeAttribute('aria-busy');
+        item.removeAttribute('aria-busy');
+        setStatus('Delete widget failed: ' + error.message);
+        console.error('[MIRREL] Delete widget failed:', error);
+      }
+    });
+  }
+
   // Initialize EVERY editor on the page:
   // - Quill holders (post.content) only when Quill loaded successfully.
   // - Inline contenteditable fields (title + h1..h6) independently of Quill.
   // - Widget drag & drop grids (Packery + Draggabilly) independently of Quill.
   // - "Add Widget" buttons via one delegated document click listener.
+  // - "Delete" handles via one delegated document click listener.
   if (Quill) {
     holders.forEach((holder) => {
       instances.push(initEditor(holder));
@@ -1027,6 +1116,9 @@
   }
   if (addWidgetButtons.length) {
     initAddWidgetButtons();
+  }
+  if (deleteWidgetHandles.length) {
+    initWidgetDeleteHandles();
   }
 
   // Ctrl+S (Windows/Linux) or Cmd+S (macOS) saves the active editor and prevents

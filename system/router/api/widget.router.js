@@ -21,5 +21,7 @@ router.get('/:id', idRule, validate, widgetController.detail);
 // Dideklarasikan sebelum `PUT /:id` supaya `/sorting` tidak dibaca sebagai id.
 router.put('/sorting', sortingRules, validate, widgetController.updateSorting);
 router.put('/:id', idRule, updateRules, validate, widgetController.update);
+// Hapus satu widget; tombol `.mirrel9-delete-handle` di widget grid hanya tampil saat login.
+router.delete('/:id', idRule, validate, widgetController.remove);
 
 module.exports = router;

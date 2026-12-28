@@ -16,12 +16,12 @@
                                     .post-inline-editor, .post-inline-status)
     3. quill.js (CDN)            -> Quill core
     4. packery.pkgd.min.js (CDN) -> widget grid layout (`.row.grid` + `.grid-item`)
-    5. draggabilly.pkgd.min.js   -> widget drag handle (`.drag-handle`)
+    5. draggabilly.pkgd.min.js   -> widget drag handle (`.mirrel9-drag-handle`)
     6. cms-editor.js             -> init every [data-mirrel-editor] holder,
                                     [data-mirrel-contenteditable] inline field and
                                     widget drag-and-drop grid
 
-  Widget grid styles (`.row.grid`, `.grid-item`, `.drag-handle`, drag states) live
+  Widget grid styles (`.row.grid`, `.grid-item`, `.mirrel9-drag-handle`, drag states) live
   in `/system/styles/drag-and-drop.css`, linked from
   `themes/view/partials/head.ejs` for every visitor so guest cards stay styled too.
   Include this partial at the end of <body> only when login is true.
@@ -44,4 +44,4 @@
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js" integrity="sha384-utBUCeG4SYaCm4m7GQZYr8Hy8Fpy3V4KGjBZaf4WTKOcwhCYpt/0PfeEe3HNlwx8" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/packery@3.0.0/dist/packery.pkgd.min.js" integrity="sha384-cBbRg4ok8tBz0GBY6OlLgHPkpVzWOPLpWhUxZRBplRCoyCncFoArSZyPryj2GIx2" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/draggabilly@3.0.0/dist/draggabilly.pkgd.min.js" integrity="sha384-sIOFgJAHSREC1OX+fyKmFycNmzLEWIUXGBkMwi4PII+pOIqCje0nWs3/9Ot2lbzw" crossorigin="anonymous"></script>
-<script src="/system/js/cms-editor.js?v=20261218-3"></script>
+<script src="/system/js/cms-editor.js?v=20261218-4"></script>

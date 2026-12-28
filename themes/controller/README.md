@@ -14,7 +14,7 @@ Locals shapes and the view side are documented in `themes/view/README.md`; read 
 | File | View | Notes |
 | --- | --- | --- |
 | `home.controller.js` | `themes/view/home.ejs` | example of `context.label`, `context.post`, `context.widgets` |
-| `pages.controller.js` | `themes/view/pages.ejs` | passes the built-in page locals through and renders `pagesWidgets` editor fields with `asLoginWidgets` when logged in |
+| `pages.controller.js` | `themes/view/pages.ejs` | passes the built-in page locals through, renders `pagesWidgets` editor fields with `asLoginWidgets` when logged in, and adds `action` to every `pagesWidgets` row (login-only drag/delete handle markup, `''` for guests) |
 | `posts.controller.js` | `themes/view/posts.ejs` | ends with `return asLogin(dataReturn);` (see below) |
 | `about.controller.js` | `themes/view/about.ejs` | minimal example (returns only `otherData`) |
 | `README.md` | — | this file |
@@ -134,9 +134,10 @@ asLogin(dataReturn)
 - The original `post` object is never mutated.
 - Returned `post` fields (widget markup when logged in) are used for both the HTML render and
   `?data=json`.
-- The view renders `<%- post.content %>` (Quill widget when logged in) and includes
-  `system/view/admin/partials/cms-footer` only when `login` is true - see
-  `themes/view/README.md` and `system/view/admin/partials/README.md`.
+- The view renders `<%- post.content %>` (Quill widget when logged in) and prints the global
+  `cmsFooter` variable (`res.locals.cmsFooter` from `server.js`: the
+  `system/view/admin/partials/cms-footer` markup when `login` is true, `''` for guests) before
+  `</body>` - see `themes/view/README.md` and `system/view/admin/partials/README.md`.
 
 Typical pattern (`themes/controller/posts.controller.js`):
 
@@ -162,8 +163,19 @@ const pagesWidgets = await context.getWidget('pagesWidgets');
 - `asLoginWidgets(widgets, { login, table })` returns the array unchanged when `login` is
   false, never mutates the original rows, and on partial render failure returns the original
   array + warning (never throws). `table` defaults to the `widgets` CMS alias; the view prints
-  `<%- item.title %>`, `<%- item.h1 %>`..`<%- item.h6 %>` and `<%- item.content %>` and includes
-  `cms-footer` only when `login` is true (see `themes/view/pages.ejs`).
+  `<%- item.title %>`, `<%- item.h1 %>`..`<%- item.h6 %>` and `<%- item.content %>` and prints
+  `cms-footer` only when `login` is true (see `themes/view/pages.ejs`; other views can print the
+  global `cmsFooter` variable instead).
+- `pages.controller.js` also maps each row to add `action`: the login-only widget grid handle
+  markup (`<span class="mirrel9-drag-handle">` + `<span class="mirrel9-delete-handle">`) when
+  `login` is true, or `''` for guests. `themes/view/pages.ejs` prints `<%- i.action %>` inside
+  each `.grid-item` (no `if (login)` branch):
+  ```js
+  const pagesWidgets = (await context.getWidget('pagesWidgets')).map((item) => ({
+    ...item,
+    action: login ? WIDGET_ACTION_HTML : '',
+  }));
+  ```
 - `cms.model.js` allows `widget`/`widgets` to update `content`, `title`, `h1`..`h6`; the `widget`
   table has `h1`..`h6` columns (selected by `widget.model.js`).
 
@@ -192,7 +204,7 @@ return { siteName, post, widgets, totalPosts };
 ```
 
 Global variables from `res.locals` (EJS globals such as `formatDate`, `pageHref`,
-`postHref`, `currentPath`, `login`) are **not** injected into controller scope - use
+`postHref`, `currentPath`, `login`, `cmsFooter`) are **not** injected into controller scope - use
 `context.helpers.*`, `context.res.locals`, or `context.req` instead. The only global
 function intended for controllers is `asLogin`.
 

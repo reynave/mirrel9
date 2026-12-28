@@ -5,7 +5,8 @@
 
     <div class="row grid">
       <div class="col-6 grid-item" data-id="1">
-        <span class="drag-handle">Drag and drop</span>
+        <span class="mirrel9-drag-handle">Drag and drop</span>
+        <span class="mirrel9-delete-handle">Delete</span>
         <div>title</div>
         <h1>h1</h1>
       </div>
@@ -14,9 +15,15 @@
   `row` / `col-*` come from Bootstrap 5 (CSS loaded by themes/view/partials/head.ejs)
   and the theme `/assets/style.css` also styles `.grid` as a CSS grid, so the rules
   below restore the Bootstrap flex row for this widget grid, supply the spacing and
-  add the Packery/Draggabilly drag states. Linked from `themes/view/partials/head.ejs`
+  add the Packery/Draggabilly drag states plus the login-only `.mirrel9-delete-handle` badge
+  (click -> DELETE /api/v1/widgets/:id in cms-editor.js). Linked from `themes/view/partials/head.ejs`
   for every visitor; `server.js` publicly serves this single `/system` stylesheet so
   guest widget cards keep the same layout (drag & drop JS stays login-only).
+
+  The two handle classes are prefixed `mirrel9-` (`.mirrel9-drag-handle`,
+  `.mirrel9-delete-handle`) so a custom theme/template can never collide with
+  them; the grid container/item classes (`.row.grid`, `.grid-item`) stay plain
+  Bootstrap/Packery names because Packery is configured with `.grid-item`.
 
   Colours/radii come from the theme `:root` variables in `/assets/style.css`.
 */
@@ -46,7 +53,7 @@
   opacity: 0.92;
 }
 
-.row.grid > .grid-item .drag-handle {
+.row.grid > .grid-item .mirrel9-drag-handle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -63,12 +70,44 @@
   touch-action: none;
 }
 
-.row.grid > .grid-item .drag-handle:hover {
+.row.grid > .grid-item .mirrel9-drag-handle:hover {
   background: var(--primary-dark, #4338ca);
 }
 
-.row.grid > .grid-item.is-dragging .drag-handle {
+.row.grid > .grid-item.is-dragging .mirrel9-drag-handle {
   cursor: grabbing;
+}
+
+/* Delete Widget badge (login-only; click handled by cms-editor.js ->
+   DELETE /api/v1/widgets/:id). Same pill shape as `.mirrel9-drag-handle`. */
+.row.grid > .grid-item .mirrel9-delete-handle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-left: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--danger, #b42318);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.3;
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+}
+
+.row.grid > .grid-item .mirrel9-delete-handle:hover {
+  filter: brightness(0.92);
+}
+
+.row.grid > .grid-item .mirrel9-delete-handle[aria-busy="true"] {
+  cursor: progress;
+  opacity: 0.6;
+}
+
+.row.grid > .grid-item[aria-busy="true"] {
+  opacity: 0.6;
 }
 
 .row.grid > .packery-drop-placeholder {

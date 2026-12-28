@@ -48,7 +48,7 @@ const optionalFieldRules = [
   body('content').optional().isString().withMessage('content harus berupa teks'),
 ];
 
-/** Param :id untuk endpoint detail dan update widget. */
+/** Param :id untuk endpoint detail, update, dan hapus widget. */
 const idRule = [
   param('id').isInt({ min: 1 }).withMessage('ID widget harus berupa angka').toInt(),
 ];

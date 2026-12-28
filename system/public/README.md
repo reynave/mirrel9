@@ -15,8 +15,8 @@ revalidation.
   and one row inserted into the `clipboard` table, see its `README.md`). It also
   initializes widget drag & drop ordering for the `.row.grid` widget grid in
   `themes/view/pages.ejs`: the parent of every `.grid-item` that has a
-  `.drag-handle` becomes a Packery grid (`itemSelector`/`columnWidth: '.grid-item'`,
-  `gutter: 0`) and each `.drag-handle` gets Draggabilly;
+  `.mirrel9-drag-handle` becomes a Packery grid (`itemSelector`/`columnWidth: '.grid-item'`,
+  `gutter: 0`) and each `.mirrel9-drag-handle` gets Draggabilly;
   on `dragItemPositioned` the visual order is saved to `PUT /api/v1/widgets/sorting`
   (`{ category, items: [{ id, sorting }] }`; updates `widget.sorting` WHERE
   `category = ?`) while still publishing `window.mirrelWidgetOrder`, a console log
@@ -27,10 +27,16 @@ revalidation.
   delegated click listener: posts `{ category, pagesId? }` to `POST /api/v1/widgets`
   using the `/login` session cookie and reloads the page on success so the server
   renders the new widget card; errors are shown in `[data-mirrel-widget-status]`.
+  It also wires the login-only **Delete** badge (`.mirrel9-delete-handle`) inside each widget
+  `.grid-item` (`themes/view/pages.ejs`) with one delegated click listener:
+  `window.confirm`, widget id from `data-mirrel-widget-id`/`data-id` of the
+  `.grid-item`, `DELETE /api/v1/widgets/:id` using the `/login` session cookie,
+  progress/errors in `[data-mirrel-widget-status]`, then a page reload on success.
 - `styles/quill-editor-custom.css` - styles for both internal widget partials
   (`quill-editor.ejs` and `contenteditable.ejs`).
 - `styles/drag-and-drop.css` - styles for the widget grid in
-  `themes/view/pages.ejs` (`.row.grid`, `.grid-item`, `.drag-handle`,
+  `themes/view/pages.ejs` (`.row.grid`, `.grid-item`, `.mirrel9-drag-handle`,
+  `.mirrel9-delete-handle` danger badge + `aria-busy` state,
   `.packery-drop-placeholder` and dragging states; it also restores the Bootstrap
   flex row over the theme `.grid { display: grid }`). Publicly served and linked from
   `themes/view/partials/head.ejs` for all visitors.

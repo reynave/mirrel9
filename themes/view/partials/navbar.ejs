@@ -33,19 +33,6 @@
       <% }) %>
       <a href="/post" class="<%= currentPath.startsWith('/post') ? 'active' : '' %>">Post</a>
       <a href="/api/v1/health" target="_blank" rel="noopener">API Health</a>
-      <%#
-        Website login state: `login` global boolean from server.js, the name from sessionUser.
-        The account link opens the CMS dashboard (`cmsUrl` from system/helper/cms.js); `/login`
-        and `/logout` redirect to the CMS Angular login/logout screens.
-      %>
-      <% if (typeof login !== 'undefined' && login) { %>
-        <a href="<%= cmsUrl %>/home" target="_blank" rel="noopener"><%= typeof sessionUser !== 'undefined' && sessionUser ? sessionUser.name : 'Account' %></a>
-        <form class="nav-logout" method="post" action="/logout">
-          <button class="nav-logout-btn" type="submit">Sign out</button>
-        </form>
-      <% } else { %>
-        <a href="/login">Sign in</a>
-      <% } %>
     </nav>
   </div>
 </header>

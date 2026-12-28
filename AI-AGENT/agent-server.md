@@ -164,12 +164,14 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
   `.editor-output`, and from `contenteditable.ejs`: `.post-inline-widget`, `.post-inline-editor`,
   `.post-inline-status`) and `<script src="/system/js/cms-editor.js"></script>` live in
   `system/view/admin/partials/cms-footer.ejs` (internal system partial). The widget grid CSS
-  `/system/styles/drag-and-drop.css` (`.row.grid` / `.grid-item` / `.drag-handle` widget markup of `themes/view/pages.ejs`)
+  `/system/styles/drag-and-drop.css` (`.row.grid` / `.grid-item` / `.mirrel9-drag-handle` widget markup of `themes/view/pages.ejs`)
   is linked from `themes/view/partials/head.ejs` for all visitors; `server.js` serves that single
-  `/system` file publicly so guest widget cards keep their layout. `cms-footer.ejs`, which
-  `themes/view/posts.ejs` includes at the end of `<body>` via
-  `<%- include('./../../system/view/admin/partials/cms-footer') %>` (no inline script) only when
-  `login` is true. `asLogin` replaces every editable post field when the request is logged in (so
+  `/system` file publicly so guest widget cards keep their layout. `cms-footer.ejs` (no inline
+  script) reaches `<body>` only when `login` is true: `server.js` renders the partial once at
+  startup and sends it as `res.locals.cmsFooter` (the markup when `login` is true, `''` for
+  guests), so any view prints `<%- cmsFooter %>` before `</body>` with no `if (login)` wrapper
+  (`themes/view/posts.ejs`, `themes/view/home.ejs`); `themes/view/pages.ejs` wraps the same
+  include in `if (login)`. `asLogin` replaces every editable post field when the request is logged in (so
   the HTML page and `?data=json` both carry the widgets; guests keep the raw values):
   `post.content` uses `system/view/admin/partials/quill-editor.ejs` (full toolbar), and
   `post.title` + `post.h1`..`h6` use `system/view/admin/partials/contenteditable.ejs` (inline
@@ -239,14 +241,14 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/validation/page.validation.js` | `listRules`, `idRule`, `optionalFieldRules`, `createRules`, `updateRules` for `/pages` | changing page request validation |
 | `system/router/api/post.router.js` | The 5 `/posts` routes only, one line each, no validator chains inline | adding/changing a post route |
 | `system/validation/post.validation.js` | `listRules`, `idRule`, `optionalFieldRules`, `createRules`, `updateRules` for `/posts` | changing post request validation |
-| `system/router/api/widget.router.js` | The `/widgets` routes only (`POST /`, `GET /:id`, `PUT /sorting`, `PUT /:id`); protected by `authenticateSessionOrToken` + `authorize('admin','editor')`; `PUT /sorting` is declared before `PUT /:id` so "sorting" is not read as an id | adding/changing a widget route |
+| `system/router/api/widget.router.js` | The `/widgets` routes only (`POST /`, `GET /:id`, `PUT /sorting`, `PUT /:id`, `DELETE /:id`); protected by `authenticateSessionOrToken` + `authorize('admin','editor')`; `PUT /sorting` is declared before `PUT /:id` so "sorting" is not read as an id | adding/changing a widget route |
 | `system/router/api/theme.router.js` | The `/themes` routes only (`GET /` = template names for `pages.themes`); protected by `authenticateSessionOrToken` + `authorize('admin','editor')` | adding/changing a theme route |
 | `system/validation/widget.validation.js` | `idRule` (`:id` integer >= 1), `optionalFieldRules`, `createRules` (`category` required, `title`/`href` optional text max 250, `pagesId`, `sorting`, `status`, `publishedDate`, `h1`..`h6`, `img`, `content`), `updateRules`, `sortingRules` (`category` required, non-empty `items` array of `{ id >= 1, sorting 0-32767 }`) for `/widgets` | changing widget request validation |
 | `system/router/api/cms.router.js` | The `/cms` routes only (`GET /`, `GET /:table/:id`, `PUT /:table/:id`); all protected by `authenticateSessionOrToken` + `authorize('admin','editor')` | adding/changing a CMS editor route |
 | `system/router/api/upload.router.js` | The `/uploads` routes only (`POST /clipboard`); protected by `authenticateSessionOrToken` + `authorize('admin','editor')`; runs `uploadClipboardImage` (multer) -> `clipboardRules` -> `validate` -> `uploadController.clipboard` | adding/changing an editor upload route |
 | `system/validation/cms.validation.js` | `recordParamRules` (`:table` alias whitelist + numeric `:id`), `updateRules` (`content` required string, empty allowed) | changing CMS editor validation |
 | `system/validation/upload.validation.js` | `TABLE_NAMES` (`post`, `posts`, `widget`, `widgets`), `TABLE_FIELDS` (`content`), `clipboardRules` (multipart text fields `tableName`, optional `tableField`, integer `tableId` >= 1; runs after multer) | changing clipboard upload validation |
-| `system/controller/api/*` | JSON handlers (health, auth, page CRUD + page posts/widgets, post CRUD, `widget.controller.js` create + detail + update + `updateSorting`, `theme.controller.js` `themes/view/*.ejs` name list, CMS content editor, `upload.controller.js` clipboard image upload + `clipboard` row insert) | API behavior changes |
+| `system/controller/api/*` | JSON handlers (health, auth, page CRUD + page posts/widgets, post CRUD, `widget.controller.js` create + detail + update + remove + `updateSorting`, `theme.controller.js` `themes/view/*.ejs` name list, CMS content editor, `upload.controller.js` clipboard image upload + `clipboard` row insert) | API behavior changes |
 | `system/controller/web/*` | Built-in SSR handlers only: `web.controller.js` (landing `/`, page detail, legacy redirect, post list/detail) plus auth handlers (`auth.controller.js`: `redirectToLogin` for `GET /login`, `logout` for `POST /logout`). Do NOT add new custom page controllers here — custom variables go in `themes/controller/<view>.controller.js` | page data/locals changes |
 | `system/model/db.js` | Pool + `query`, `testConnection`, `closePool` | connection tuning only |
 | `system/model/user.model.js` | `findByEmail`, `findById`, `create`, `emailExists` | user queries |
@@ -283,9 +285,9 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `public/assets/style.css` | Styling for the public site (theme `:root` variables live here) | UI changes |
 | `public/upload/clipboard/` | Runtime folder for images pasted into the Quill editor (UUID names written by `upload.controller.js`, served at `/upload/clipboard/<uuid>.<ext>`; runtime files ignored by `.gitignore`, folder + `README.md` kept). Contract documented in `public/upload/clipboard/README.md` | core maintainer only (keep folder + README) |
 | `system/public/styles/quill-editor-custom.css` | Styles for the internal editor widget classes: Quill widget (`.editor-widget`, `.editor-shell`, `.editor-actions`, `.editor-status`, `.editor-output` + Snow overrides from `quill-editor.ejs`) and inline contenteditable widget (`.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` from `contenteditable.ejs`). Linked by `system/view/admin/partials/cms-footer.ejs` after `quill.snow.css`; uses `var(--..., fallback)` from the theme `:root` | widget look (system asset) |
-| `system/public/styles/drag-and-drop.css` | Styles for the widget grid drag & drop markup in `themes/view/pages.ejs` (Bootstrap-style markup: `.row.grid` container, `.col-6.grid-item` cards, `.drag-handle` badge): flex row overriding the theme `.grid { display: grid }`, item spacing (`padding-bottom: 24px`, Packery runs with `gutter: 0`), drag handle badge, `.packery-drop-placeholder` and dragging states; linked from `themes/view/partials/head.ejs` for all visitors (public `/system` file, see static assets note); uses `var(--..., fallback)` from the theme `:root` | widget drag & drop look (system asset) |
+| `system/public/styles/drag-and-drop.css` | Styles for the widget grid drag & drop markup in `themes/view/pages.ejs` (Bootstrap-style markup: `.row.grid` container, `.col-*.grid-item` cards, `.mirrel9-drag-handle` badge): flex row overriding the theme `.grid { display: grid }`, item spacing (`padding-bottom: 24px`, Packery runs with `gutter: 0`), drag handle badge, login-only `.mirrel9-delete-handle` badge (danger pill + `aria-busy` state; both handles are rendered from `pagesWidgets[].action`, `''` for guests), `.packery-drop-placeholder` and dragging states; linked from `themes/view/partials/head.ejs` for all visitors (public `/system` file, see static assets note); uses `var(--..., fallback)` from the theme `:root` | widget drag & drop look (system asset) |
 | `system/view/admin/partials/` | Internal system partials (do not edit): `quill-editor.ejs` (full-toolbar widget rendered by `asLogin` / `asLoginWidgets` for `content`), `contenteditable.ejs` (inline contenteditable widget rendered by `asLogin` / `asLoginWidgets` for `title` + `h1`..`h6`), `cms-footer.ejs` (pinned Quill 2.0.3 CSS + JS CDN tags with SRI, widget CSS `<link href="/system/styles/quill-editor-custom.css">` and `<script src="/system/js/cms-editor.js"></script>`; included at the end of `themes/view/posts.ejs` and `themes/view/pages.ejs` via `<%- include('./../../system/view/admin/partials/cms-footer') %>` only when `login` is true), `README.md` (folder explanation) | core maintainer only |
-| `system/public/js/cms-editor.js` | Browser init for logged-in admin/editor CMS widgets (post and widget rows): initialises every `[data-mirrel-editor]` holder on the page (`content`, full `TOOLBAR_FULL`, id unique/random `quill-editor-<id>-<field>-<random>` via `system/view/admin/partials/quill-editor.ejs`, rendered by `asLogin` / `asLoginWidgets`) and every `[data-mirrel-contenteditable]` inline field (`title` + `h1`..`h6`, rendered by `system/view/admin/partials/contenteditable.ejs` inside a `[data-mirrel-contenteditable-widget]` wrapper). Initial Quill HTML comes from holder textContent; `mirrel-data-json` metadata `{ id, table, field }` (`readEditorMeta()`, `field` defaults to `content`). Per-widget Save/Reset buttons (`data-quill-action`, `data-quill-status`) with legacy `#quill-save`/`#quill-load`/`#quill-reset` fallback via `/api/v1/cms/:table/:id` (`PUT` body `{ field, content }`, response read from `payload.data[field]`); inline fields show status via `[data-inline-status]` in their wrapper; Ctrl+S/Cmd+S saves the active Quill or inline editor, no inline script; clipboard image paste: a capture-phase `paste` listener on `document` (editor root only) uploads image files and pasted HTML `data:`/`blob:` images through `POST /api/v1/uploads/clipboard` (multipart fields `image`, `tableName` (editor aliases `posts` -> `post`, `widgets` -> `widget`), `tableField` (editor field, `content` for Quill), `tableId` (record id) built from `mirrel-data-json`; no manual `Content-Type` header, `isUploadingClipboard` guard) and inserts the returned relative `/upload/clipboard/<uuid>.<ext>` URL as a Quill image embed (`cleanHtml()` keeps relative image URLs, strips `data:`); toolbar image button still prompts for an `http(s)://` URL; loaded by `system/view/admin/partials/cms-footer.ejs` after the Quill CDN tag. Also handles the login-only "Add Widget" button of `themes/view/pages.ejs` via one delegated document click listener on `[data-mirrel-action="add-widget"]`: reads `data-mirrel-widget-category` (default `pagesWidgets`) and optional `data-mirrel-pages-id`, sends `POST /api/v1/widgets` with `{ category, pagesId? }` using the session cookie, shows progress/errors in `[data-mirrel-widget-status]`, and calls `window.location.reload()` after a successful insert. Also persists widget drag & drop order for `.row.grid[data-mirrel-widget-category]`: Packery + Draggabilly on `.grid-item`/`.drag-handle`; on `dragItemPositioned` it sends `{ category, items: [{ id, sorting }] }` to `PUT /api/v1/widgets/sorting` (updates `widget.sorting` WHERE `category = ?`), still publishing `window.mirrelWidgetOrder` + `mirrel:widget-order-change` and showing save status/errors in `[data-mirrel-widget-status]` | editor behaviour on the posts/pages views |
+| `system/public/js/cms-editor.js` | Browser init for logged-in admin/editor CMS widgets (post and widget rows): initialises every `[data-mirrel-editor]` holder on the page (`content`, full `TOOLBAR_FULL`, id unique/random `quill-editor-<id>-<field>-<random>` via `system/view/admin/partials/quill-editor.ejs`, rendered by `asLogin` / `asLoginWidgets`) and every `[data-mirrel-contenteditable]` inline field (`title` + `h1`..`h6`, rendered by `system/view/admin/partials/contenteditable.ejs` inside a `[data-mirrel-contenteditable-widget]` wrapper). Initial Quill HTML comes from holder textContent; `mirrel-data-json` metadata `{ id, table, field }` (`readEditorMeta()`, `field` defaults to `content`). Per-widget Save/Reset buttons (`data-quill-action`, `data-quill-status`) with legacy `#quill-save`/`#quill-load`/`#quill-reset` fallback via `/api/v1/cms/:table/:id` (`PUT` body `{ field, content }`, response read from `payload.data[field]`); inline fields show status via `[data-inline-status]` in their wrapper; Ctrl+S/Cmd+S saves the active Quill or inline editor, no inline script; clipboard image paste: a capture-phase `paste` listener on `document` (editor root only) uploads image files and pasted HTML `data:`/`blob:` images through `POST /api/v1/uploads/clipboard` (multipart fields `image`, `tableName` (editor aliases `posts` -> `post`, `widgets` -> `widget`), `tableField` (editor field, `content` for Quill), `tableId` (record id) built from `mirrel-data-json`; no manual `Content-Type` header, `isUploadingClipboard` guard) and inserts the returned relative `/upload/clipboard/<uuid>.<ext>` URL as a Quill image embed (`cleanHtml()` keeps relative image URLs, strips `data:`); toolbar image button still prompts for an `http(s)://` URL; loaded by `system/view/admin/partials/cms-footer.ejs` after the Quill CDN tag. Also handles the login-only "Add Widget" button of `themes/view/pages.ejs` via one delegated document click listener on `[data-mirrel-action="add-widget"]`: reads `data-mirrel-widget-category` (default `pagesWidgets`) and optional `data-mirrel-pages-id`, sends `POST /api/v1/widgets` with `{ category, pagesId? }` using the session cookie, shows progress/errors in `[data-mirrel-widget-status]`, and calls `window.location.reload()` after a successful insert. Also persists widget drag & drop order for `.row.grid[data-mirrel-widget-category]`: Packery + Draggabilly on `.grid-item`/`.mirrel9-drag-handle`; on `dragItemPositioned` it sends `{ category, items: [{ id, sorting }] }` to `PUT /api/v1/widgets/sorting` (updates `widget.sorting` WHERE `category = ?`), still publishing `window.mirrelWidgetOrder` + `mirrel:widget-order-change` and showing save status/errors in `[data-mirrel-widget-status]`. Also handles the login-only `.mirrel9-delete-handle` badge of `themes/view/pages.ejs` via one delegated document click listener: `window.confirm`, reads the widget id from the closest `.grid-item` (`data-mirrel-widget-id` or `data-id`), sends `DELETE /api/v1/widgets/:id` with the session cookie, shows progress/errors in `[data-mirrel-widget-status]`, marks the item/handle `aria-busy` while running and calls `window.location.reload()` on success | editor behaviour on the posts/pages views |
 | `system/database/schema.sql` | DDL for `users_group`, `users`, `pages`, `post`, `label`, `widget`, `clipboard` (no `articles`) | schema changes |
 | `system/database/setup.js` | `npm run db:setup` / `db:reset`: schema + demo users/pages/posts (`widget` stays empty) | seed changes |
 | `install/**` | Self-contained installation wizard (see section 11) | installer work only |
@@ -315,7 +317,9 @@ HTTP request
 
 `res.locals` injected globally in `server.js` for every EJS render:
 `currentPath`, `year`, `appName`, `formatDate`, `truncate`, `plainText`, `pageHref`, `postHref`,
-and `login` (Boolean: `true` when `req.session.user` exists, `false` for guests).
+`apiUrl`, `cmsUrl`, `login` (Boolean: `true` when `req.session.user` exists, `false` for guests)
+and `cmsFooter` (Quill/editor asset markup of `system/view/admin/partials/cms-footer.ejs` when
+`login` is true, `''` for guests).
 The web router adds `sessionUser` (`system/middleware/session.middleware.js`) and `navigation`
 (`system/middleware/navigation.middleware.js`).
 Views rely on these - never render a view outside the app without providing them.
@@ -599,6 +603,7 @@ present).
 | GET | `/widgets/:id` | `admin`, `editor` (Bearer or session) | Numeric `id` (`idRule`); one widget row with `pageSlug` (`null` for global widgets); missing -> 404 `Widget tidak ditemukan` (used by the CMS widget detail screen `/widgets/:id`) |
 | PUT | `/widgets/:id` | `admin`, `editor` (Bearer or session) | Partial update (only fields present in the body change); empty body -> 400; `category` (when sent) must be non-empty <= 250; unknown `pagesId` -> 422; optional `pagesId` (0 = global -> `NULL`), `title`, `href`, `h1`-`h6`, `img`, `content` (`cleanHtml`), `publishedDate`, `sorting`, `status`; missing id -> 404; also sets `updateBy`/`updateDate` |
 | PUT | `/widgets/sorting` | `admin`, `editor` (Bearer or session) | Body `{ category, items: [{ id, sorting }] }`: `category` required, `items` non-empty, `id` >= 1 unique, `sorting` 0-32767; `UPDATE widget SET sorting = CASE id ... WHERE category = ? AND id IN (...)`, also sets `updateBy`/`updateDate`; returns `{ category, items, updated }` |
+| DELETE | `/widgets/:id` | `admin`, `editor` (Bearer or session) | Numeric `id` (`idRule`); hard delete one `widget` row (used by the login-only `.mirrel9-delete-handle` in the `themes/view/pages.ejs` widget grid, `pagesWidgets[].action`); missing id -> 404 `Widget tidak ditemukan`; responds `200 { success: true, message: 'Widget berhasil dihapus', data: null }` |
 | GET | `/cms` | `admin`, `editor` (Bearer or session) | Supported CMS content tables and aliases (`post/posts`, `widget/widgets`, `label/labels`) |
 | GET | `/cms/:table/:id` | `admin`, `editor` (Bearer or session) | One record from a whitelisted CMS content table; unsupported table -> 422, missing id -> 404 |
 | PUT | `/cms/:table/:id` | `admin`, `editor` (Bearer or session) | Body `{ content, field? }` (`content` required string, empty string allowed; `field` default `content`, must be whitelisted for the table, e.g. `post`: `content`, `title`, `h1`..`h6` -> else 422); only that column is updated, sanitized with `cleanHtml()`; `post`/`widget` also update `updateBy`/`updateDate` |
@@ -685,7 +690,7 @@ Post endpoints (`/posts`, table `post`):
 
 Widget endpoints (`/widgets` + `/pages/:id/widgets`, table `widget`):
 
-* `widget.router.js` holds `POST /`, `GET /:id`, `PUT /sorting`, and `PUT /:id` (all
+* `widget.router.js` holds `POST /`, `GET /:id`, `PUT /sorting`, `PUT /:id`, and `DELETE /:id` (all
   `authenticateSessionOrToken` + `authorize('admin','editor')`); there is no `GET /widgets` list.
   The read path used by the CMS list is
   `GET /pages/:id/widgets` (`page.controller.widgets` -> `widgetModel.findAll({ pagesId: existing.id,
@@ -699,6 +704,11 @@ Widget endpoints (`/widgets` + `/pages/:id/widgets`, table `widget`):
   -> 400, then `updateBy`/`updateDate` are set. `PUT /sorting` stays declared before `PUT /:id`
   so `sorting` is not validated as an id. These two routes exist for the CMS widget detail screen
   (`/widgets/:id`).
+* `DELETE /widgets/:id` (`widgetController.remove`) is a hard delete (`widgetModel.remove` ->
+  `DELETE FROM widget WHERE id = ?`): 404 `Widget tidak ditemukan` when missing, otherwise
+  `200 { success: true, message: 'Widget berhasil dihapus', data: null }`. It backs the
+  login-only `.mirrel9-delete-handle` badge in `themes/view/pages.ejs` (`pagesWidgets[].action`
+  from `themes/controller/pages.controller.js`, `''` for guests; click handled by `cms-editor.js`).
 * Guests are forced to `status = 1`; authenticated callers see every widget of the page by default
   and `?status=all` means "no filter". Other filters: `category` (exact match), `search` (matches
   `title` or `category`), plus `page`/`limit`. Rows are ordered `sorting ASC, id ASC` and every row
@@ -842,8 +852,10 @@ View rules:
   `category`, `pagination`, `login`) — do not re-add `typeof` guards or alias copies such as
   `postDetail`/`postList`; extend `postViewLocals` instead.
 * Global locals come from `server.js`: `currentPath`, `year`, `appName`, `formatDate`,
-  `truncate`, `plainText`, `pageHref`, `postHref`, `apiUrl`, `cmsUrl` (`getCmsUrl()`), and
-  `login` (Boolean, true when `req.session.user` exists). `navbar.ejs` reads `currentPath`;
+  `truncate`, `plainText`, `pageHref`, `postHref`, `apiUrl`, `cmsUrl` (`getCmsUrl()`),
+  `login` (Boolean, true when `req.session.user` exists) and `cmsFooter` (editor asset markup of
+  `system/view/admin/partials/cms-footer.ejs` when `login` is true, `''` for guests).
+  `navbar.ejs` reads `currentPath`;
   `footer.ejs` reads `year`; the post card markup is written **inline** in `pages.ejs`,
   `posts.ejs` and `home.ejs` (no `post-card` partial) and needs `formatDate`, `truncate`,
   `plainText`, and `postHref` (canonical `/<pageSlug>/<postSlug>` link).
@@ -886,7 +898,7 @@ View rules:
   instead of rendering EJS. Page pagination still applies
   (`?data=json&page=2`), and `error.middleware.js` answers 404/500 with JSON for those requests.
 * Shared partials are deliberately **only three**: `partials/head.ejs` (meta + `/assets/style.css`),
-  `partials/navbar.ejs` (brand, `navigation` menu, Post/API/login links) and
+  `partials/navbar.ejs` (brand, `navigation` menu, Post/API Health links) and
   `partials/footer.ejs`. The menu tree is flattened inside `navbar.ejs`
   (`flattenNav` -> `nav-level-N` links), so there is no recursive `nav-items` partial.
   Everything else (post card, breadcrumb, sub-page list, pagination) is written inline in the
@@ -899,12 +911,13 @@ View rules:
   / hidden pages; Unlisted (2) pages are reachable by direct URL but not listed in the navigation.
   Route order matters: `/post`, `/artikel`, `/p/*`, `/login`, `/logout` are
   registered before the `/:pageSlug` catch-all, so those slugs are reserved.
-* `navbar.ejs` renders `login` (global Boolean from `server.js`) and `sessionUser` (set by
-  `loadSessionUser`): a **Sign in** link (`/login`) for guests, or the user name linking to
-  `<%= cmsUrl %>/home` + a `POST /logout` form (*Sign out*) when
-  logged in. Views must not assume `sessionUser` is defined (`error/404` renders outside the web
-  router); use `typeof sessionUser !== 'undefined'`. The `login` global is set for every EJS
-  render, so `if (login)` works without a guard outside the web router.
+* `navbar.ejs` renders no Sign in / Sign out controls: website login and logout belong to the
+  Angular CMS (`<CMS_URL>/login`, `<CMS_URL>/logout`, session bridge `POST /api/v1/auth/session`).
+  `login` (global Boolean from `server.js`) and `sessionUser` (set by `loadSessionUser`) are still
+  available in every view for views that must know the login state (e.g. the Quill editor widgets
+  in `posts.ejs` / `pages.ejs`). Views must not assume `sessionUser` is defined (`error/404`
+  renders outside the web router); use `typeof sessionUser !== 'undefined'`. The `login` global is
+  set for every EJS render, so `if (login)` works without a guard outside the web router.
 * Website auth is session-based, API auth is JWT-based: `req.session.user = { id, name, email,
   role, loginAt }` (never the password hash). The session is created only by
   `POST /api/v1/auth/session` (Bearer JWT from the CMS Angular login -> `storeSessionUser`, which
@@ -918,8 +931,9 @@ View rules:
   `/system/js/cms-editor.js` initialises Quill for `posts.ejs`. CSP is disabled in
   `server.js` (`helmet({ contentSecurityPolicy: false, frameguard: false })`, plus a
   `frame-ancestors`-only CSP header for the CMS iframe) so views can use external CDNs freely;
-  `themes/view/posts.ejs` includes `system/view/admin/partials/cms-footer.ejs`, which holds the
-  pinned Quill CSS + JS CDN tags (version + SRI) and the init tag; offline copies may be vendored
+  `themes/view/posts.ejs` prints the global `cmsFooter` variable, which holds the
+  `system/view/admin/partials/cms-footer.ejs` markup: pinned Quill CSS + JS CDN tags
+  (version + SRI) and the init tag; offline copies may be vendored
   under `public/assets/vendor/`.
 * Static caching (`server.js`): `/system` (login-only system assets) is served with `maxAge: 0`,
   every other file under `public/` is served with `maxAge: '1h'` plus an automatic ETag.
@@ -990,10 +1004,11 @@ Guard rails to preserve:
    hold the inline `[data-mirrel-contenteditable]` widget
    (`system/view/admin/partials/contenteditable.ejs`) - or pass `context.widgets(...)` rows through
    `asLoginWidgets(widgets, { login })` for widget editors (metadata table `widgets`); do not edit or
-   include either partial from a theme and do not write `contenteditable` markup in the view - and include
-   `system/view/admin/partials/cms-footer.ejs` at the end of `<body>`:
-   `<%- include('./../../system/view/admin/partials/cms-footer') %>` (same pattern as
-   `themes/view/posts.ejs`; it already contains `quill.snow.css`).
+   include either partial from a theme and do not write `contenteditable` markup in the view - and print
+   the global `cmsFooter` variable before `</body>`: `<%- cmsFooter %>` (from
+   `res.locals.cmsFooter` in `server.js`: the `system/view/admin/partials/cms-footer.ejs` markup when
+   `login` is true, `''` for guests - no `if (login)` wrapper and no `include()`, as in
+   `themes/view/posts.ejs` and `themes/view/home.ejs`); it already contains `quill.snow.css`.
 4. Layout per page is data too: set `pages.themes` to the view file name (`home` ->
    `themes/view/home.ejs`); an empty or unknown name falls back to `themes/view/pages.ejs` via
    `system/helper/theme.js` (`resolvePageView`). `webController.renderPage` passes one locals object:
@@ -1060,7 +1075,7 @@ curl.exe -s -o NUL -w "%{http_code}`n" http://localhost:3999/akun               
 $token = (Invoke-RestMethod http://localhost:3999/api/v1/auth/login -Method Post -ContentType 'application/json' -Body '{"email":"admin@mirrel9.local","password":"Admin#12345"}').data.token
 $s = New-Object Microsoft.PowerShell.Commands.WebRequestSession
 Invoke-RestMethod http://localhost:3999/api/v1/auth/session -Method Post -WebSession $s -Headers @{ Authorization = "Bearer $token" } | Out-Null   # sets cookie mirrel9.sid
-(Invoke-WebRequest http://localhost:3999/ -WebSession $s -UseBasicParsing).Content -match 'nav-logout'          # True (signed-in navbar)
+(Invoke-WebRequest http://localhost:3999/ -WebSession $s -UseBasicParsing).Content -notmatch 'Sign (in|out)'     # True (navbar has no login UI; login lives in the Angular CMS)
 curl.exe -s -o NUL -w "%{http_code} %{redirect_url}`n" -b $s -X POST http://localhost:3999/logout   # 302 http://localhost:4200/logout
 curl.exe -s -o NUL -w "%{http_code}`n" -X DELETE http://localhost:3999/api/v1/auth/session   # 200 (website session cleared)
 
@@ -1136,12 +1151,12 @@ Additional checks when relevant:
 | `/<slug>` 404 although the row exists | the page is `status = 0` (Disable) or `presence = 0`, or the slug is NULL | set `status = 1` (or `2` for Unlisted), `presence = 1`, and fill `pages.slug` (`npm run db:setup` adds the column/index) |
 | A page's slug never resolves | slug collides with a reserved route (`post`, `artikel`, `p`, `login`, `logout`, `install`, `api`, `assets`) | choose another slug; reserved paths are matched by earlier routes |
 | `POST /api/v1/auth/login` always `401` with the demo credentials | the database was seeded with other `ADMIN_EMAIL` / `ADMIN_PASSWORD` values, or the user row was changed | `SELECT id,email,role FROM users`; re-seed (`npm run db:setup`) or update the password through the API |
-| The website navbar still shows **Sign in** after logging in at the CMS | the CMS `POST /api/v1/auth/session` call did not store the cookie: origin missing from `CMS_URL`/`CORS_ORIGINS`, `withCredentials` not sent, or the cookie blocked (see the cookie notes above) | check the response has `Access-Control-Allow-Origin: <cms origin>` + `Access-Control-Allow-Credentials: true` and `Set-Cookie: mirrel9.sid=...`, then reload the EJS page |
+| The website still treats the visitor as a guest after logging in at the CMS (no editor widgets, `login` false) | the CMS `POST /api/v1/auth/session` call did not store the cookie: origin missing from `CMS_URL`/`CORS_ORIGINS`, `withCredentials` not sent, or the cookie blocked (see the cookie notes above) | check the response has `Access-Control-Allow-Origin: <cms origin>` + `Access-Control-Allow-Credentials: true` and `Set-Cookie: mirrel9.sid=...`, then reload the EJS page |
 | Logged in, but the next request is a guest again | cookie not sent: `NODE_ENV=production` forces `secure: true` on plain HTTP, the request is a cross-site iframe while the cookie is `SameSite=Lax` (default, or the HTTP fallback of `SESSION_COOKIE_SAMESITE=none`), or the browser blocks third-party cookies | serve HTTPS (behind a TLS proxy set `TRUST_PROXY`), set `SESSION_COOKIE_SAMESITE=none`, or allow cookies in the iframe |
 | Session disappears after a restart | default `MemoryStore` is in-process only | expected in development; use a persistent store (e.g. `express-mysql-session`) for production |
 | `GET /login` renders the 404 page or a page slug | auth router not mounted before the `/:pageSlug` catch-all | keep `router.use('/', authRouter)` above `router.get('/:pageSlug', ...)` in `system/router/web/index.js` |
 | `GET /login` shows no form at all | expected: the website login is the Angular CMS screen (`CMS_URL`), the server only redirects | open the CMS login screen, or point `CMS_URL` at the right origin |
-| `sessionUser is not defined` in a view | view rendered outside the web router (e.g. an error page) | guard with `typeof sessionUser !== 'undefined'` as `partials/navbar.ejs` does |
+| `sessionUser is not defined` in a view | view rendered outside the web router (e.g. an error page) | guard with `typeof sessionUser !== 'undefined' && sessionUser` before reading it |
 | `Unknown column 'p.slug' in 'field list'` | older database without `pages.slug` | run `npm run db:setup` (it runs `syncPagesSchema`) or `ALTER TABLE pages ADD COLUMN slug VARCHAR(250) NULL, ADD UNIQUE INDEX uq_pages_slug (slug)` |
 | `Unknown column 'p.h6' in 'field list'` | older `post` table without `h6` | run `npm run db:setup` (it runs `syncPostSchema`) or `ALTER TABLE post ADD COLUMN h6 MEDIUMTEXT NOT NULL AFTER h5` |
 | `DELETE /pages/:id` answers 409 | the page still has child pages or posts (`post.pagesId`) | move/delete the children or posts first |

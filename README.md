@@ -78,13 +78,13 @@ server/
 │   ├── public/               # Aset internal sistem (hanya login di /system; drag-and-drop.css publik)
 │   │   ├── js/cms-editor.js # Init admin CMS editors + widget drag & drop grid + Add Widget
 │   │   ├── styles/quill-editor-custom.css # CSS widget editor
-│   │   ├── styles/drag-and-drop.css   # CSS grid widget drag & drop (.row.grid/.grid-item/.drag-handle)
+│   │   ├── styles/drag-and-drop.css   # CSS grid widget drag & drop (.row.grid/.grid-item/.mirrel9-drag-handle)
 │   │   └── README.md         # Penjelasan aset internal sistem
 │   └── view/
 │       └── admin/partials/  # Partial internal (jangan diedit user)
 │           ├── quill-editor.ejs  # Widget Quill toolbar lengkap (post.content, dirender asLogin)
 │           ├── contenteditable.ejs # Widget inline contenteditable (title + h1..h6, dirender asLogin)
-│           ├── cms-footer.ejs  # Aset CDN Quill/Packery/Draggabilly + init (di-include dari theme view)
+│           ├── cms-footer.ejs  # Aset CDN Quill/Packery/Draggabilly + init (server.js -> res.locals.cmsFooter)
 │           └── README.md         # Penjelasan isi folder partial internal
 ├── themes/
 │   ├── controller/           # Controller tema (boleh diedit): variable custom per view
@@ -108,10 +108,12 @@ server/
 
 Tag CDN Quill (CSS Snow + JS core + SRI), link CSS widget `/system/styles/quill-editor-custom.css`,
 dan `<script src="/system/js/cms-editor.js"></script>` ada di
-`system/view/admin/partials/cms-footer.ejs`, lalu di-include dari akhir `themes/view/posts.ejs`
-lewat `<%- include('./../../system/view/admin/partials/cms-footer') %>` hanya saat `login = true`
-(tamu tidak memuat aset Quill). CSS grid widget `/system/styles/drag-and-drop.css` (untuk
-markup `.row.grid` + `.col-* .grid-item` + `.drag-handle` di `themes/view/pages.ejs`) di-link
+`system/view/admin/partials/cms-footer.ejs`. `server.js` merender partial itu sekali saat startup
+lalu mengirimnya lewat `res.locals.cmsFooter` (markup saat `login = true`, `''` untuk tamu), jadi
+view mana pun cukup mencetak `<%- cmsFooter %>` di akhir `<body>` (dipakai `themes/view/posts.ejs`
+dan `themes/view/home.ejs`; `themes/view/pages.ejs` masih membungkus include-nya dengan
+`if (login)`). Tamu tidak memuat aset Quill. CSS grid widget `/system/styles/drag-and-drop.css` (untuk
+markup `.row.grid` + `.col-* .grid-item` + `.mirrel9-drag-handle` di `themes/view/pages.ejs`) di-link
 dari `themes/view/partials/head.ejs`
 untuk semua pengunjung; `server.js` mengecualikan file CSS tunggal itu dari guard login agar
 kartu widget tamu tetap rapi. File JS/CSS widget lain ada di `system/public/` dan disajikan oleh
@@ -321,15 +323,15 @@ DELETE /api/v1/auth/session    -> destroySession() (dipanggil layar logout CMS, 
 requireSessionUser             -> tamu dialihkan ke <CMS_URL>/login
 ```
 
-Alurnya: user klik **Sign in** di navbar -> `GET /login` website -> layar login CMS Angular ->
-`POST /api/v1/auth/login` (JWT) -> CMS memanggil `POST /api/v1/auth/session` dengan Bearer token
-dan `withCredentials: true` -> server menyimpan `req.session.user` + mengirim cookie
-`mirrel9.sid` -> halaman EJS tahu user sudah login. Origin CMS harus terdaftar di `CMS_URL` /
-`CORS_ORIGINS` supaya browser mau menyimpan cookie tersebut. Semua panggilan session dari CMS
-bersifat *best-effort*: gagal pun login/logout CMS tetap jalan (interceptor CMS mengecualikan
-`/auth/session` dari redirect 401). URL CMS diambil dari `system/helper/cms.js`
-(`getCmsUrl()`, `getCmsLoginUrl()`, `getCmsLogoutUrl()`); `res.locals.cmsUrl` dipakai navbar
-untuk tautan ke dashboard CMS (`<%= cmsUrl %>/home`).
+Alurnya: user login di layar login CMS Angular (`<CMS_URL>/login`) -> `POST /api/v1/auth/login`
+(JWT) -> CMS memanggil `POST /api/v1/auth/session` dengan Bearer token dan `withCredentials: true`
+-> server menyimpan `req.session.user` + mengirim cookie `mirrel9.sid` -> halaman EJS tahu user
+sudah login. Origin CMS harus terdaftar di `CMS_URL` / `CORS_ORIGINS` supaya browser mau
+menyimpan cookie tersebut. Semua panggilan session dari CMS bersifat *best-effort*: gagal pun
+login/logout CMS tetap jalan (interceptor CMS mengecualikan `/auth/session` dari redirect 401).
+URL CMS diambil dari `system/helper/cms.js` (`getCmsUrl()`, `getCmsLoginUrl()`,
+`getCmsLogoutUrl()`); `res.locals.cmsUrl` tetap tersedia sebagai global EJS, tetapi navbar
+website tidak lagi menampilkan tautan Sign in / Sign out maupun tautan ke `<%= cmsUrl %>/home`.
 
 Session disetel di `server.js` (`express-session`, cookie `mirrel9.sid`, `httpOnly`,
 `sameSite` dari `SESSION_COOKIE_SAMESITE` di `.env` (`lax` default / `strict` / `none`), umur
@@ -345,10 +347,14 @@ sama dengan `JWT_EXPIRES_IN=7d`). Opsi cookie dihitung per request oleh
   bernilai `true`.
 `POST /logout` memakai opsi cookie yang sama (tanpa `maxAge`) saat `clearCookie`.
 `system/middleware/session.middleware.js`
-menyalin `req.session.user` ke `res.locals.sessionUser`, sehingga `partials/navbar.ejs` bisa
-menampilkan nama user + tombol **Sign out** atau tautan **Sign in** tanpa mengubah controller.
-`server.js` juga mengisi `res.locals.login` (boolean: `true` bila `req.session.user` ada, `false`
-bila tamu), jadi semua view EJS bisa memakai `login` sebagai status login global.
+menyalin `req.session.user` ke `res.locals.sessionUser` supaya view EJS bisa membaca data user
+tanpa mengubah controller. `partials/navbar.ejs` sengaja tidak menampilkan kontrol Sign in /
+Sign out karena login/logout sepenuhnya di CMS Angular. `server.js` juga mengisi
+`res.locals.login` (boolean: `true` bila `req.session.user` ada, `false` bila tamu), jadi semua
+view EJS bisa memakai `login` sebagai status login global (dipakai `posts.ejs` / `pages.ejs` untuk
+editor Quill). Middleware yang sama mengisi `res.locals.cmsFooter`: markup
+`system/view/admin/partials/cms-footer.ejs` saat login aktif, `''` untuk tamu, sehingga view EJS
+mana pun bisa mencetak `<%- cmsFooter %>` tanpa `if (login)`.
 
 Base URL REST API global didefinisikan di `server.js`: `const apiUrl = '/api/v1'`, sama dengan prefix
 yang di-mount di `system/router/index.js` (`router.use('/api/v1', apiRouter)`). Nilainya tersedia
@@ -368,10 +374,10 @@ CSS Snow + JS core (versi dipin + SRI `integrity`), link CSS widget
 `.editor-actions`, `.editor-status`, `.editor-output` milik `quill-editor.ejs` serta
 `.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` milik `contenteditable.ejs`),
 link CSS drag & drop `/system/styles/drag-and-drop.css` (untuk grid widget `.row.grid` +
-`.col-* .grid-item` + `.drag-handle` di `themes/view/pages.ejs`) dan
+`.col-* .grid-item` + `.mirrel9-drag-handle` di `themes/view/pages.ejs`) dan
 `<script src="/system/js/cms-editor.js">` ada di
-`system/view/admin/partials/cms-footer.ejs`, yang di-include dari akhir `posts.ejs` hanya saat
-`login`. CSS widget itu memakai variabel `:root` dari `public/assets/style.css` (dengan
+`system/view/admin/partials/cms-footer.ejs`, yang dikirim ke view lewat variabel global `cmsFooter`
+(markup hanya saat `login`, `''` untuk tamu) dan dicetak di akhir `posts.ejs`. CSS widget itu memakai variabel `:root` dari `public/assets/style.css` (dengan
 fallback), jadi gaya editor sama di semua tema tanpa perlu menyalin rules-nya ke `style.css`.
 Field post yang menjadi editor diatur oleh function global `asLogin(dataReturn)`
 (`system/helper/editor.js`, didaftarkan ke `global.asLogin` di `server.js` dan tersedia juga
@@ -459,6 +465,7 @@ Base URL: `/api/v1`
 | DELETE | `/posts/:id` | admin / editor | Menghapus post |
 | POST | `/widgets` | admin / editor | Membuat widget baru; body `{ category, pagesId?, title?, h1?..h6?, img?, href?, content?, publishedDate?, sorting?, status? }` (default `title` = `category`, `h1` = `title`, `sorting` 999, `status` 1, `pagesId` kosong = widget global) |
 | PUT | `/widgets/sorting` | admin / editor | Simpan urutan widget hasil drag & drop; body `{ category, items: [{ id, sorting }] }`; update `widget.sorting` (plus `updateBy`/`updateDate`) hanya untuk `WHERE category = ? AND id IN (...)` |
+| DELETE | `/widgets/:id` | admin / editor | Menghapus widget (hard delete); dipakai tombol Delete (`.mirrel9-delete-handle`) di widget grid `themes/view/pages.ejs` yang hanya tampil saat login; `404` bila widget tidak ditemukan |
 | GET | `/cms` | admin / editor | Info tabel CMS yang didukung editor (`post/posts`, `widget/widgets`, `label/labels`) beserta kolom editornya (`fields`) |
 | GET | `/cms/:table/:id` | admin / editor | Ambil satu record CMS untuk editor HTML |
 | PUT | `/cms/:table/:id` | admin / editor | Update satu kolom editor (HTML dibersihkan `cleanHtml()`); body `{ "content": "...", "field"?: "content"\|"title"\|"h1".."h6" }` (`field` default `content`) |
@@ -509,6 +516,15 @@ dari atribut `data-mirrel-widget-category` grid, default `pagesWidgets`) lalu mo
 `UPDATE widget SET sorting = CASE id ... WHERE category = ? AND id IN (...)` sehingga hanya baris
 kategori tersebut yang diubah. `category` wajib, `items` minimal 1, setiap `id` >= 1 dan `sorting`
 0-32767; `id` duplikat ditolak `422`.
+
+`DELETE /api/v1/widgets/:id` dipakai badge **Delete** (`.mirrel9-delete-handle`) di tiap card widget
+`themes/view/pages.ejs`; badge (bersama `.mirrel9-drag-handle`) berasal dari properti `action` di
+tiap item `pagesWidgets` yang dibentuk `themes/controller/pages.controller.js` (berisi handle saat
+`login`, `''` untuk guest) dan dicetak view dengan `<%- i.action %>`; `cms-editor.js` (yang juga hanya
+dimuat lewat `cmsFooter` ketika login) meminta konfirmasi `window.confirm` lalu mengirim `DELETE`
+dengan id dari `.grid-item` (`data-mirrel-widget-id` atau `data-id`), menampilkan status di
+`[data-mirrel-widget-status]`, dan reload halaman setelah berhasil. Baris benar-benar dihapus
+(`DELETE FROM widget WHERE id = ?`); id yang tidak ada dibalas `404`.
 
 Catatan CMS editor (`/cms`): endpoint global untuk editor HTML di halaman web. Tabel yang didukung:
 `post` (alias `posts`), `widget` (`widgets`), dan `label` (`labels`). `PUT /cms/:table/:id` mengubah

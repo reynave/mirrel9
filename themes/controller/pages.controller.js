@@ -38,9 +38,27 @@
  *   Each editor target saves through `PUT /api/v1/cms/widgets/:id` body
  *   `{ field, content }` via `system/public/js/cms-editor.js`. The original
  *   widget rows are never mutated.
+ * - `pagesWidgets[].action` (every row, both cases): login-only action markup
+ *   for one widget card - the `.mirrel9-drag-handle` badge plus the
+ *   `.mirrel9-delete-handle` badge - or `''` when there is no login session.
+ *   The view prints it with `<%- i.action %>` (no `if (login)` branch), so
+ *   guests keep a plain Bootstrap `.col-*` grid. Drag & drop / delete are
+ *   handled by `system/public/js/cms-editor.js`.
  *
  * The returned object is merged into locals (it may override built-in values).
  */
+
+/**
+ * Login-only action markup for one widget card (`pagesWidgets[].action`).
+ * The handle classes carry the `mirrel9-` prefix so custom template classes
+ * cannot collide with them; `cms-editor.js` binds drag & drop to
+ * `.mirrel9-drag-handle` and the delete flow to `.mirrel9-delete-handle`.
+ */
+const WIDGET_ACTION_HTML = [
+  '<span class="mirrel9-drag-handle" title="Drag to reorder widget" aria-label="Drag to reorder widget">Drag and drop</span>',
+  '<span class="mirrel9-delete-handle" title="Delete widget" aria-label="Delete widget">Delete</span>',
+].join('\n');
+
 module.exports = async function pagesController(locals, context) {
   const {
     title = '',
@@ -67,7 +85,13 @@ module.exports = async function pagesController(locals, context) {
   // - guest     -> original widget rows (raw field values)
   // - logged in -> rows with `title`, `h1`..`h6` as inline contenteditable
   //                widgets and `content` as the Quill widget
-  const pagesWidgets = await context.getWidget('pagesWidgets');
+  // Every row also gets `action`: the login-only handle markup (drag handle +
+  // delete badge) when `login` is true, or '' for guests. The view prints it
+  // directly with `<%- i.action %>`.
+  const pagesWidgets = (await context.getWidget('pagesWidgets')).map((item) => ({
+    ...item,
+    action: login ? WIDGET_ACTION_HTML : '',
+  }));
 
   const dataReturn =  {
     // Built-in variables used by themes/view/pages.ejs

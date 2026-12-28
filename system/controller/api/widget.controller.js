@@ -308,4 +308,20 @@ const update = asyncHandler(async (req, res) => {
   return success(res, widget, 'Widget berhasil diperbarui');
 });
 
-module.exports = { create, detail, update, updateSorting };
+/**
+ * DELETE /api/v1/widgets/:id (role admin/editor, session /login atau Bearer token)
+ * Menghapus satu widget; dipakai tombol `.mirrel9-delete-handle` di widget grid
+ * `themes/view/pages.ejs` (hanya dirender saat login).
+ */
+const remove = asyncHandler(async (req, res) => {
+  const existing = await widgetModel.findById(req.params.id);
+  if (!existing) {
+    throw new HttpError(404, 'Widget tidak ditemukan');
+  }
+
+  await widgetModel.remove(existing.id);
+
+  return success(res, null, 'Widget berhasil dihapus');
+});
+
+module.exports = { create, detail, update, remove, updateSorting };
