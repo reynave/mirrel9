@@ -75,16 +75,16 @@ server/
 │   │   ├── widget.validation.js # Aturan express-validator endpoint /widgets
 │   │   ├── cms.validation.js   # Aturan express-validator endpoint /cms (editor HTML)
 │   │   └── upload.validation.js # Aturan express-validator upload clipboard (tableName/tableField/tableId)
-│   ├── public/               # Aset internal sistem (hanya login di /system; drag-and-drop.css publik)
-│   │   ├── js/cms-editor.js # Init admin CMS editors + widget drag & drop grid + Add Widget
+│   ├── public/               # Aset internal sistem (hanya login di /system; tag-nya dicetak cms-footer.ejs)
+│   │   ├── js/cms-editor.js # Jembatan preview <iframe> CMS + init admin CMS editors + drag & drop grid + Add/Delete Widget
 │   │   ├── styles/quill-editor-custom.css # CSS widget editor
-│   │   ├── styles/drag-and-drop.css   # CSS grid widget drag & drop (.row.grid/.grid-item/.mirrel9-drag-handle)
+│   │   ├── styles/drag-and-drop.css   # CSS grid widget drag & drop (.row.grid/.grid-item + pill .mirrel9-drag-handle/.mirrel9-delete-handle/.mirrel9-edit-button)
 │   │   └── README.md         # Penjelasan aset internal sistem
 │   └── view/
 │       └── admin/partials/  # Partial internal (jangan diedit user)
 │           ├── quill-editor.ejs  # Widget Quill toolbar lengkap (post.content, dirender asLogin)
 │           ├── contenteditable.ejs # Widget inline contenteditable (title + h1..h6, dirender asLogin)
-│           ├── cms-footer.ejs  # Aset CDN Quill/Packery/Draggabilly + init (server.js -> res.locals.cmsFooter)
+│           ├── cms-footer.ejs  # Login-only: cms-editor.js + drag-and-drop.css + /env.js + CDN Quill/Packery/Draggabilly (server.js -> res.locals.cmsFooter)
 │           └── README.md         # Penjelasan isi folder partial internal
 ├── themes/
 │   ├── controller/           # Controller tema (boleh diedit): variable custom per view
@@ -99,28 +99,29 @@ server/
 │       └── error/404.ejs,500.ejs # Halaman error
 └── public/
     ├── assets/
-    │   ├── style.css            # Styling seluruh halaman
-    │   └── js/preview-bridge.js # Kirim URL halaman aktif ke <iframe> CMS lewat postMessage (teks `URL: ...`)
+    │   └── style.css            # Styling seluruh halaman
     ├── upload/               # File upload (contoh: photo.jpg)
     │   └── clipboard/        # Gambar hasil paste editor Quill (runtime, di-ignore git; simpan README.md)
     └── admin.spa/index.html  # Placeholder 0 byte (disajikan static middleware)
 ```
 
 Tag CDN Quill (CSS Snow + JS core + SRI), link CSS widget `/system/styles/quill-editor-custom.css`,
-dan `<script src="/system/js/cms-editor.js"></script>` ada di
-`system/view/admin/partials/cms-footer.ejs`. `server.js` merender partial itu sekali saat startup
-lalu mengirimnya lewat `res.locals.cmsFooter` (markup saat `login = true`, `''` untuk tamu), jadi
-view mana pun cukup mencetak `<%- cmsFooter %>` di akhir `<body>` (dipakai `themes/view/posts.ejs`
-dan `themes/view/home.ejs`; `themes/view/pages.ejs` masih membungkus include-nya dengan
-`if (login)`). Tamu tidak memuat aset Quill. CSS grid widget `/system/styles/drag-and-drop.css` (untuk
-markup `.row.grid` + `.col-* .grid-item` + `.mirrel9-drag-handle` di `themes/view/pages.ejs`) di-link
-dari `themes/view/partials/head.ejs`
-untuk semua pengunjung; `server.js` mengecualikan file CSS tunggal itu dari guard login agar
-kartu widget tamu tetap rapi. File JS/CSS widget lain ada di `system/public/` dan disajikan oleh
-`server.js` di `/system/...` hanya saat session login aktif (tamu mendapat 404); lihat
-`system/public/README.md`. Semua partial di `system/view/admin/partials/` adalah file internal
-system (jangan diedit/dipindah oleh user); lihat `system/view/admin/partials/README.md` untuk
-penjelasannya.
+`/system/js/cms-editor.js?v=<n>` (`defer`), link `/system/styles/drag-and-drop.css`, dan script
+`/env.js` semuanya ada di `system/view/admin/partials/cms-footer.ejs` (login-only).
+`server.js` merender partial itu sekali saat startup lalu mengirimnya lewat `res.locals.cmsFooter`
+(markup saat `login = true`, `''` untuk tamu), jadi view mana pun cukup mencetak `<%- cmsFooter %>`
+di akhir `<body>` (`themes/view/posts.ejs`, `themes/view/pages.ejs`, `themes/view/home.ejs`).
+Tamu tidak memuat aset editor apa pun: `themes/view/partials/head.ejs` sekarang hanya memuat
+Bootstrap CSS + `/assets/style.css` (tidak lagi memuat `cms-editor.js`, `drag-and-drop.css`, maupun
+`/env.js`). Aturan: `/system/js/cms-editor.js` WAJIB berada di folder system
+(`system/public/js/`, disajikan di `/system/js/...`) dan hanya dimuat/diakses saat login; jangan
+pindahkan ke `public/` atau ke `head.ejs`. File JS/CSS widget lain ada di `system/public/` dan
+disajikan oleh `server.js` di `/system/...` hanya saat session login aktif (tamu mendapat 404),
+kecuali dua file di `PUBLIC_SYSTEM_ASSETS` (`/styles/drag-and-drop.css` dan `/js/cms-editor.js`;
+URL keduanya masih bisa di-fetch langsung oleh tamu, tapi tag `<link>`/`<script>`-nya sudah
+login-only lewat `cms-footer.ejs`); lihat `system/public/README.md`. Semua partial di
+`system/view/admin/partials/` adalah file internal system (jangan diedit/dipindah oleh user);
+lihat `system/view/admin/partials/README.md` untuk penjelasannya.
 
 ## Persiapan
 
@@ -363,7 +364,8 @@ sebagai `global.apiUrl` (bisa dipakai tanpa import di `server.js`, `system/**`, 
 `<%= apiUrl %>`, mis. `<%= apiUrl %>/health`), dan disajikan sebagai script browser di
 `http://localhost:3000/env.js` (route `GET /env.js` di `server.js`, isi `const apiUrl = '/api/v1';`
 + `window.apiUrl = apiUrl;`, `Cache-Control: no-store`) yang dimuat oleh
-`themes/view/partials/head.ejs` lewat `<script src="/env.js"></script>`. Script browser bisa memakai
+`system/view/admin/partials/cms-footer.ejs` (login-only, lewat global `cmsFooter`) dengan
+`<script src="/env.js"></script>`. Script browser bisa memakai
 `apiUrl` atau `window.apiUrl`, mis. `fetch(`${window.apiUrl}/health`)`. Ubah `const apiUrl` di
 `server.js` bila REST API berada di origin lain, mis. `http://localhost:3000/api/v1`; isi `/env.js`
 ikut berubah otomatis.
@@ -374,14 +376,24 @@ CSS Snow + JS core (versi dipin + SRI `integrity`), link CSS widget
 `.editor-actions`, `.editor-status`, `.editor-output` milik `quill-editor.ejs` serta
 `.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` milik `contenteditable.ejs`),
 link CSS drag & drop `/system/styles/drag-and-drop.css` (untuk grid widget `.row.grid` +
-`.col-* .grid-item` + `.mirrel9-drag-handle` di `themes/view/pages.ejs`) dan
-`<script src="/system/js/cms-editor.js">` ada di
+`.col-* .grid-item` + `.mirrel9-drag-handle` di `themes/view/pages.ejs`) ada di
 `system/view/admin/partials/cms-footer.ejs`, yang dikirim ke view lewat variabel global `cmsFooter`
-(markup hanya saat `login`, `''` untuk tamu) dan dicetak di akhir `posts.ejs`. CSS widget itu memakai variabel `:root` dari `public/assets/style.css` (dengan
+(markup hanya saat `login`, `''` untuk tamu) dan dicetak di akhir `posts.ejs`. Script
+`/system/js/cms-editor.js?v=<n>` (`defer`) ikut dicetak `cms-footer.ejs` (login-only; jembatan
+preview `<iframe>` CMS aktif untuk session login), begitu juga `/env.js`. CSS widget itu memakai variabel `:root` dari `public/assets/style.css` (dengan
 fallback), jadi gaya editor sama di semua tema tanpa perlu menyalin rules-nya ke `style.css`.
 Field post yang menjadi editor diatur oleh function global `asLogin(dataReturn)`
 (`system/helper/editor.js`, didaftarkan ke `global.asLogin` di `server.js` dan tersedia juga
-sebagai `context.asLogin`). Theme controller cukup membangun `dataReturn` berisi `post` asli
+sebagai `context.asLogin`). Function global lain dari file yang sama: `asLoginWidgets`
+(`global.asLoginWidgets`), `widgetActionHtml` (`global.widgetActionHtml`, markup kartu widget
+login-only: handle drag + badge Delete + tombol Edit), `widgetActionRows`
+(`global.widgetActionRows`, menempelkan properti `action` ke array widget; sudah otomatis
+lewat `context.widgets(...)` / `context.getWidget(...)`) dan `widgetAddActionHtml`
+(`global.widgetAddActionHtml`, markup bar **Add Widget** login-only: tombol
+`[data-mirrel-action="add-widget"]` + `[data-mirrel-widget-status]`, `''` untuk tamu; contoh
+`const pagesWidgetsAction = widgetAddActionHtml('pagesWidgets', login);`, atau lewat
+`context.widgetAddActionHtml('pagesWidgets')` yang sudah membaca `res.locals.login`). Theme controller cukup membangun
+`dataReturn` berisi `post` asli
 lalu memanggil `return asLogin(dataReturn);` (tanpa opsi variant):
 - `login = true` -> `asLogin` mengembalikan salinan `dataReturn` dengan semua field editor
   diganti markup widget internal: `post.content` memakai widget Quill ber-toolbar lengkap
@@ -518,10 +530,12 @@ kategori tersebut yang diubah. `category` wajib, `items` minimal 1, setiap `id` 
 0-32767; `id` duplikat ditolak `422`.
 
 `DELETE /api/v1/widgets/:id` dipakai badge **Delete** (`.mirrel9-delete-handle`) di tiap card widget
-`themes/view/pages.ejs`; badge (bersama `.mirrel9-drag-handle`) berasal dari properti `action` di
-tiap item `pagesWidgets` yang dibentuk `themes/controller/pages.controller.js` (berisi handle saat
-`login`, `''` untuk guest) dan dicetak view dengan `<%- i.action %>`; `cms-editor.js` (yang juga hanya
-dimuat lewat `cmsFooter` ketika login) meminta konfirmasi `window.confirm` lalu mengirim `DELETE`
+`themes/view/pages.ejs`; badge (bersama `.mirrel9-drag-handle` dan tombol Edit) berasal dari
+properti `action` di tiap item widget yang ditempelkan system helper `widgetActionRows` /
+`widgetActionHtml` (`system/helper/editor.js`, otomatis lewat `context.getWidget(...)`; berisi
+handle saat `login`, `''` untuk guest) dan dicetak view dengan `<%- i.action %>`; `cms-editor.js`
+(login-only lewat `cms-footer.ejs`, jadi halaman tamu tidak memuatnya; bagian delete juga hanya
+aktif saat badge login ada) meminta konfirmasi `window.confirm` lalu mengirim `DELETE`
 dengan id dari `.grid-item` (`data-mirrel-widget-id` atau `data-id`), menampilkan status di
 `[data-mirrel-widget-status]`, dan reload halaman setelah berhasil. Baris benar-benar dihapus
 (`DELETE FROM widget WHERE id = ?`); id yang tidak ada dibalas `404`.
@@ -643,13 +657,31 @@ induknya, lalu paksa filter `pagesId` dari parameter (bukan dari query string).
   `SESSION_COOKIE_SAMESITE=none` di `.env` (default `lax`) dan akses website lewat HTTPS (langsung
   atau via reverse proxy + `TRUST_PROXY`); di HTTP biasa cookie otomatis jatuh ke `SameSite=Lax`
   sehingga iframe lintas-site tampil sebagai tamu.
-  Jembatan URL preview: `partials/head.ejs` memuat `/assets/js/preview-bridge.js` (sumber
-  `public/assets/js/preview-bridge.js`) di setiap halaman. Saat website dibingkai `<iframe>` (layar Home
-  CMS Angular), script mengirim `{ type: 'mirrel9:preview-url', url: location.href }` ke parent lewat
-  `postMessage` setelah halaman siap, tiap `history.pushState`/`replaceState`/`popstate`/`hashchange`,
+  Jembatan URL preview: `/system/js/cms-editor.js` (sumber `system/public/js/cms-editor.js`;
+  bagian pertama script itu adalah jembatan preview) dicetak oleh
+  `system/view/admin/partials/cms-footer.ejs` (global `cmsFooter`, login-only) di setiap halaman
+  yang login. Saat website dibingkai `<iframe>` (layar Home CMS Angular), script mengirim
+  `{ type: 'mirrel9:preview-url', url: location.href }` ke parent lewat `postMessage` setelah halaman
+  siap, tiap `history.pushState`/`replaceState`/`popstate`/`hashchange`,
   dan saat CMS meminta lewat `{ type: 'mirrel9:preview-url-request' }`; parent wajib memvalidasi
-  `event.origin` + `event.source` sebelum memakai nilainya. Tidak ada data rahasia yang dikirim, dan di
-  luar iframe (dibuka langsung) script tidak melakukan apa pun.
+  `event.origin` + `event.source` sebelum memakai nilainya. Script yang sama juga mengirim
+  `{ type: 'mirrel9:open-widget-request', id }` saat tombol **Edit** kartu widget di
+  `themes/view/pages.ejs` diklik (selector `[data-mirrel-action="edit-widget"]`, id dari
+  `data-mirrel-widget-id` / `data-id` kartu `.grid-item` / `data-mirrel-widget-data`), supaya CMS
+  membuka modal edit widget (`openWidgetModal(id)` di layar Home). Tombol Edit itu bukan markup
+  statis di view: ia bagian dari `widgets[].action` yang ditempelkan system helper
+  `widgetActionHtml(id)` (`system/helper/editor.js`, otomatis lewat `context.getWidget(...)`),
+  jadi hanya ada saat login —
+  tamu tidak pernah menerimanya (mengedit widget butuh session login). Tidak ada data rahasia yang
+  dikirim, dan di luar iframe (dibuka langsung) script tidak melakukan apa pun.
+  Script ini login-only (revisi `cms-footer.ejs`): tag `<script>`-nya ada di `cms-footer` (global
+  `cmsFooter`; `''` untuk tamu), jadi halaman tamu tidak memuatnya dan laporan URL berjalan saat
+  session website login — di dalam `<iframe>` CMS Angular session itu di-set oleh
+  `POST /api/v1/auth/session`. `/system/js/cms-editor.js` WAJIB tetap di folder system
+  (`system/public/js/`); `server.js` masih mencantumkannya di `PUBLIC_SYSTEM_ASSETS` bersama
+  `/styles/drag-and-drop.css`, jadi URL-nya masih bisa di-fetch langsung — tag login-only di
+  `cms-footer.ejs` yang membatasi pemuatan. Script menjaga dirinya dari pemuatan ganda
+  (`window.__mirrel9CmsEditorLoaded`), jadi template yang memasang tag `<script>` sendiri tetap aman.
 - `cors` dengan credentials terbatas: hanya origin `CMS_URL`/`CORS_ORIGINS` yang boleh mengirim
   cookie session website (`Access-Control-Allow-Credentials: true`), origin lain tetap `*` tanpa
   credentials; limit ukuran body JSON/urlencoded (`1mb`).

@@ -20,16 +20,33 @@ const { formatDate, truncate } = require('./system/helper/format');
 const { cleanText } = require('./system/helper/sanitize');
 const { pageHref, postHref } = require('./system/helper/navigation');
 const { getCmsUrl } = require('./system/helper/cms');
-const { asLogin, asLoginWidgets } = require('./system/helper/editor');
+const {
+  asLogin,
+  asLoginWidgets,
+  widgetActionHtml,
+  widgetActionRows,
+  widgetAddActionHtml,
+} = require('./system/helper/editor');
 
 // Global functions for theme controllers:
 // - asLogin(dataReturn): parses `dataReturn` and swaps the post editor fields
 //   (`content` -> Quill widget; `title`, `h1`..`h6` -> inline contenteditable)
 //   with internal partial markup only when `login` is true.
 // - asLoginWidgets(widgets, { login, table }): same swap for `context.widgets(...)`
-//   rows (editor metadata targets the `widgets` CMS alias).
+//   rows (editor metadata targets the `widgets` CMS alias) and stamps `action`.
+// - widgetActionHtml(id): login-only widget card markup (drag handle + delete
+//   badge + Edit button) for every `themes/controller/*.js`.
+// - widgetActionRows(widgets, login): stamps `action` on widget rows
+//   (already done by `context.widgets(...)` / `context.getWidget(...)`).
+// - widgetAddActionHtml(category, login): login-only "Add Widget" action bar
+//   (button `[data-mirrel-action="add-widget"]` + `[data-mirrel-widget-status]`),
+//   `''` for guests - e.g. `const pagesWidgetsAction =
+//   widgetAddActionHtml('pagesWidgets', login);`.
 global.asLogin = asLogin;
 global.asLoginWidgets = asLoginWidgets;
+global.widgetActionHtml = widgetActionHtml;
+global.widgetActionRows = widgetActionRows;
+global.widgetAddActionHtml = widgetAddActionHtml;
 
 const app = express();
 const PORT = Number(process.env.PORT || 3000);
@@ -137,10 +154,14 @@ app.use(session({
 
 // ---------- Static files ----------
 // System assets in system/public (editor widget JS/CSS) are served at /system
-// only for logged-in users; guests receive 404, except the public widget grid
-// stylesheet (needed by the guest pages.ejs widget cards too). maxAge 0 + ETag
-// keeps development assets fresh (the browser always revalidates).
-const PUBLIC_SYSTEM_ASSETS = new Set(['/styles/drag-and-drop.css']);
+// only for logged-in users; guests receive 404, except the two files in
+// PUBLIC_SYSTEM_ASSETS below (`/styles/drag-and-drop.css`, `/js/cms-editor.js`).
+// Since the cms-footer.ejs revision those two are loaded ONLY from the
+// login-only `cmsFooter` markup (system/view/admin/partials/cms-footer.ejs,
+// `res.locals.cmsFooter` = '' for guests), so guest pages never request them;
+// the whitelist below only keeps the URLs reachable. maxAge 0 + ETag keeps
+// development assets fresh (the browser always revalidates).
+const PUBLIC_SYSTEM_ASSETS = new Set(['/styles/drag-and-drop.css', '/js/cms-editor.js']);
 app.use('/system', (req, res, next) => {
   if (PUBLIC_SYSTEM_ASSETS.has(req.path)) return next();
   if (!req.session || !req.session.user) return res.status(404).end();
@@ -156,15 +177,16 @@ app.use(express.static(path.join(__dirname, 'public'), { maxAge: '1h' }));
 // - View EJS    : dikirim lewat `res.locals.apiUrl` (middleware di bawah) sehingga
 //                 view bisa menulis `<%= apiUrl %>`, mis. `<%= apiUrl %>/health`.
 // - Browser     : disajikan di `GET /env.js` (lihat route di bawah) dan dimuat oleh
-//                 themes/view/partials/head.ejs lewat `<script src="/env.js"></script>`
-//                 yang mendefinisikan `apiUrl` + `window.apiUrl`.
+//                 system/view/admin/partials/cms-footer.ejs (login-only, global
+//                 cmsFooter) lewat `<script src="/env.js"></script>` yang
+//                 mendefinisikan `apiUrl` + `window.apiUrl`.
 const apiUrl = '/api/v1';
 global.apiUrl = apiUrl;
 
 // ---------- /env.js ----------
 // URL http://localhost:3000/env.js -> script JS berisi `const apiUrl = '/api/v1';`
-// (dimuat oleh themes/view/partials/head.ejs lewat <script src="/env.js"></script>
-// dan bisa juga dipanggil dari frontend lain). Nilainya diambil dari `const apiUrl`
+// (dimuat oleh system/view/admin/partials/cms-footer.ejs, login-only, lewat
+// <script src="/env.js"></script>; bisa juga dipanggil dari frontend lain). Nilainya diambil dari `const apiUrl`
 // di atas, jadi server-side dan browser memakai satu sumber yang sama.
 // Cache-Control no-store: perubahan `apiUrl` langsung terpakai tanpa hard refresh.
 app.get('/env.js', (req, res) => {

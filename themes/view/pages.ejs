@@ -49,8 +49,11 @@
           login-only `.mirrel9-drag-handle`; guests keep the plain Bootstrap `.col-*` grid.
           Both handle classes are prefixed `mirrel9-` (`.mirrel9-drag-handle`,
           `.mirrel9-delete-handle`) so custom template classes cannot collide with them.
-          The handles come from `i.action` (built in themes/controller/pages.controller.js:
-          login -> handle markup, guest -> ''), so no `if (login)` branch is needed here. %>
+          Everything a card needs for editing comes from `i.action` (built in
+          themes/controller/pages.controller.js: login -> drag handle + delete badge +
+          Edit button (`data-mirrel-action="edit-widget"`, the preview bridge of
+          `cms-editor.js` turns its click into `mirrel9:open-widget-request` for the CMS
+          widget modal), guest -> ''), so no `if (login)` branch is needed here. %>
       <div class="row grid" data-mirrel-widget-category="pagesWidgets">
 
         <% pagesWidgets.forEach((i) => { %>
@@ -67,10 +70,7 @@
 
       
         <div class="col-12">
-          <% if (login) { %>
-          <button type="button" data-mirrel-action="add-widget" data-mirrel-widget-category="pagesWidgets">Add pagesWidgets</button>
-          <span data-mirrel-widget-status role="status" aria-live="polite"></span>
-           <% } %>
+          <%- pagesWidgetsAction %> 
         </div>
      
     </div>

@@ -6,10 +6,41 @@
  * Quill for `content`, inline contenteditable fields, clipboard image uploads
  * and widget drag & drop ordering.
  *
- * This script is kept out of the view (not inline) and loaded through
- * <script src="/system/js/cms-editor.js"></script> after the Quill CDN tags in
- * system/view/admin/partials/cms-footer.ejs (included only when `login` is true).
- * It is safe to load on other pages.
+ * This script is kept out of the view (not inline). It WAJIB lives inside the system
+ * folder (`server/system/public/js/cms-editor.js`) and is login-only: the tag
+ * <script src="/system/js/cms-editor.js?v=<n>" defer></script>
+ * is printed by system/view/admin/partials/cms-footer.ejs, whose markup `server.js`
+ * sends through `res.locals.cmsFooter` only when `login` is true (`''` for guests).
+ * Do not move it to themes/view/partials/head.ejs or to public/ - guests must not
+ * receive it. The editor parts only activate when the login-only markup is present
+ * (Quill holders, inline fields, `.mirrel9-drag-handle`,
+ * `[data-mirrel-action="add-widget"]`, `.mirrel9-delete-handle`); the Quill / Packery
+ * / Draggabilly CDN tags come from the same partial (classic scripts at the end of
+ * <body>), so they execute before this deferred script.
+ *
+ * Preview bridge (CMS <iframe>, login session): the Angular CMS shows this website
+ * inside an <iframe> on its Home screen and prints the open page URL in the top
+ * navigator. A cross-origin iframe cannot read `iframe.contentWindow.location`, so
+ * the URL is reported to the parent with `postMessage`:
+ *
+ *   { type: 'mirrel9:preview-url', url: location.href }
+ *
+ * sent when the document is ready, after every navigation (patched
+ * history.pushState/replaceState, popstate, hashchange) and in answer to
+ * `{ type: 'mirrel9:preview-url-request' }` (answered to `event.origin`).
+ *
+ * Widget "Edit" buttons (`widgets[].action`, login-only) ask the
+ * CMS to open its widget edit modal for one `widget` row:
+ *
+ *   { type: 'mirrel9:open-widget-request', id: 22 }
+ *
+ * One delegated document click listener on `[data-mirrel-action="edit-widget"]` (also
+ * the older `[data-mirrel-widget-data]` button) reads the id from
+ * `data-mirrel-widget-id` on the button, then `data-mirrel-widget-id`/`data-id` of the
+ * closest `.grid-item`, then `data-mirrel-widget-data` (`{id:'22', table:'widget'}`).
+ * Both messages use `targetOrigin: '*'` because the parent origin is unknown here; the
+ * CMS validates `event.origin` + `event.source` before using any value. Outside an
+ * iframe (`window.parent === window`) the bridge does nothing.
  *
  * Two kinds of editor are supported, both rendered by internal system partials
  * through `asLogin(dataReturn)` / `asLoginWidgets(...)`:
@@ -91,6 +122,12 @@
 (function () {
   'use strict';
 
+  // Loaded once from system/view/admin/partials/cms-footer.ejs (login-only markup sent as
+  // `res.locals.cmsFooter`); a template that prints a <script> tag of its own must not
+  // register the listeners twice.
+  if (window.__mirrel9CmsEditorLoaded) return;
+  window.__mirrel9CmsEditorLoaded = true;
+
   const HOLDER_SELECTOR = '[data-mirrel-editor], .quill-editor, #quill-editor';
   const INLINE_SELECTOR = '[data-mirrel-contenteditable], [contenteditable="true"][mirrel-data-json]';
   const WIDGET_GRID_ITEM_SELECTOR = '.grid-item';
@@ -99,6 +136,11 @@
   const WIDGET_DRAG_HANDLE_SELECTOR = '.mirrel9-drag-handle';
   const ADD_WIDGET_SELECTOR = '[data-mirrel-action="add-widget"]';
   const DELETE_WIDGET_HANDLE_SELECTOR = '.mirrel9-delete-handle';
+  // Preview bridge (CMS iframe): message types and the widget "Edit" button selector.
+  const PREVIEW_URL_MESSAGE = 'mirrel9:preview-url';
+  const PREVIEW_URL_REQUEST_MESSAGE = 'mirrel9:preview-url-request';
+  const OPEN_WIDGET_REQUEST_MESSAGE = 'mirrel9:open-widget-request';
+  const EDIT_WIDGET_SELECTOR = '[data-mirrel-action="edit-widget"], [data-mirrel-widget-data]';
 
   // Clipboard image upload endpoint (admin/editor session or Bearer token).
   const UPLOAD_CLIPBOARD_URL = '/api/v1/uploads/clipboard';
@@ -173,6 +215,119 @@
   function findDeleteWidgetHandles() {
     return Array.from(document.querySelectorAll(DELETE_WIDGET_HANDLE_SELECTOR));
   }
+
+  /**
+   * Preview bridge for the CMS Home <iframe> (runs whenever this login-only script loads).
+   *
+   * - Reports the open page URL with `{ type: 'mirrel9:preview-url', url }` when the
+   *   document is ready, after every navigation and when the parent asks with
+   *   `{ type: 'mirrel9:preview-url-request' }` (answered to `event.origin`).
+   * - Turns a click on a widget "Edit" button into
+   *   `{ type: 'mirrel9:open-widget-request', id }` so the Angular CMS opens its
+   *   widget edit modal for that `widget` row.
+   *
+   * `targetOrigin` is `'*'` for both messages because the parent origin is unknown
+   * here; the CMS validates `event.origin` + `event.source` before using any value.
+   * Nothing is registered when the page is not framed (`window.parent === window`).
+   */
+  function initPreviewBridge() {
+    // Not embedded: there is no parent page to inform.
+    if (window.parent === window) return;
+
+    /**
+     * Tell the embedding page which URL is open.
+     *
+     * @param {string} [targetOrigin]
+     */
+    function reportUrl(targetOrigin) {
+      try {
+        window.parent.postMessage(
+          { type: PREVIEW_URL_MESSAGE, url: window.location.href },
+          targetOrigin || '*',
+        );
+      } catch (error) {
+        // A blocked parent frame must never break the website.
+      }
+    }
+
+    const reportCurrentUrl = () => reportUrl('*');
+
+    /**
+     * Widget id of an "Edit" button: `data-mirrel-widget-id` on the button, then
+     * `data-mirrel-widget-id`/`data-id` of the `.grid-item` card, then the
+     * `data-mirrel-widget-data` metadata (`{id:'22', table:'widget'}`).
+     *
+     * @param {HTMLElement} button
+     * @returns {number|null} positive widget id, `null` when none can be read.
+     */
+    function readWidgetId(button) {
+      const ownId = String(button.getAttribute('data-mirrel-widget-id') || '').trim();
+      if (/^\d+$/.test(ownId) && Number(ownId) > 0) return Number(ownId);
+
+      const item = button.closest(WIDGET_GRID_ITEM_SELECTOR);
+      const itemId = item
+        ? String(
+          item.getAttribute('data-mirrel-widget-id') || item.getAttribute('data-id') || '',
+        ).trim()
+        : '';
+      if (/^\d+$/.test(itemId) && Number(itemId) > 0) return Number(itemId);
+
+      const meta = button.getAttribute('data-mirrel-widget-data') || '';
+      const match = /(?:^|[{,\s])['"]?id['"]?\s*:\s*['"]?(\d+)/i.exec(meta);
+      const metaId = match ? Number(match[1]) : 0;
+      return metaId > 0 ? metaId : null;
+    }
+
+    // One delegated listener for every widget "Edit" button on the page.
+    document.addEventListener('click', (event) => {
+      const button = event.target instanceof Element
+        ? event.target.closest(EDIT_WIDGET_SELECTOR)
+        : null;
+      if (!button) return;
+
+      const widgetId = readWidgetId(button);
+      if (widgetId === null) return;
+
+      event.preventDefault();
+      try {
+        window.parent.postMessage({ type: OPEN_WIDGET_REQUEST_MESSAGE, id: widgetId }, '*');
+      } catch (error) {
+        // A blocked parent frame must never break the website.
+      }
+    });
+
+    // The CMS asks again after the iframe `load` event, as a fallback for a first
+    // report that happened before its listener was ready.
+    window.addEventListener('message', (event) => {
+      if (!event.data || event.data.type !== PREVIEW_URL_REQUEST_MESSAGE) return;
+      reportUrl(event.origin || '*');
+    });
+
+    // Single-page navigations: patch the history API and follow history events.
+    ['pushState', 'replaceState'].forEach((method) => {
+      const original = window.history[method];
+      if (typeof original !== 'function') return;
+
+      window.history[method] = function () {
+        const result = original.apply(this, arguments);
+        reportCurrentUrl();
+        return result;
+      };
+    });
+
+    window.addEventListener('popstate', reportCurrentUrl);
+    window.addEventListener('hashchange', reportCurrentUrl);
+
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', reportCurrentUrl);
+    } else {
+      reportCurrentUrl();
+    }
+  }
+
+  // Runs as soon as this script loads (cms-footer.ejs, login-only): the bridge must work
+  // even on views that render no editor markup, so it does not depend on the checks below.
+  initPreviewBridge();
 
   const holders = findHolders();
   const inlineFields = findInlineFields();

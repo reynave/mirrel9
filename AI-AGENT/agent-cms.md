@@ -167,7 +167,7 @@ Do not use `themes = 'posts'` for a `/<slug>` page, because `renderPage` sends p
 | `year` | current year (footer) |
 | `appName` | `'MIRREL 9'` |
 | `login` | boolean: `true` when a website login session is active |
-| `cmsFooter` | `system/view/admin/partials/cms-footer.ejs` markup (Quill + drag & drop CDN tags, `/system/js/cms-editor.js`) when `login` is true, `''` for guests - print with `<%- cmsFooter %>` before `</body>` |
+| `cmsFooter` | `system/view/admin/partials/cms-footer.ejs` markup (`/system/js/cms-editor.js?v=<n>` `defer` + `/system/styles/drag-and-drop.css` + `/env.js` + Quill/Packery/Draggabilly CDN tags; all login-only, guests get none of them) when `login` is true, `''` for guests - print with `<%- cmsFooter %>` before `</body>` |
 | `sessionUser` | session user object (`{ id, name, email, role, loginAt }`) or `null` |
 | `formatDate(value, { withTime })` | formats like `"31 Januari 2026"` (Indonesian month name); empty value -> `"-"` |
 | `truncate(value, length = 160)` | trims the text + `...` |
@@ -187,10 +187,11 @@ Do not use `themes = 'posts'` for a `/<slug>` page, because `renderPage` sends p
 | `await context.label.all()` | object `{ name: content }` |
 | `await context.post(key, options)` | one post object or `null`. Numeric `key` / `{ by: 'id' }` -> by id (read only); `{ by: 'category' }` -> the first post in that category (read only); default `{ by: 'slug' }` -> exact `slug` match then `slugify(key)` (underscores treated as `-`), and when still missing it **auto-inserts** a default post (`slug`, `pagesId` 0, `status` 1, `title = key`). Default is `status = 1` only; `{ status: null }` for all statuses; `{ pagesId }` restricts to a page. DB down -> `null`. |
 | `await context.post.all(options)` | array of posts (`limit` default 20, ordered by `sorting` ASC then newest `publishedDate`). Options: `limit`, `offset`, `status` (default 1), `pagesId`, `usersGroupId`, `category`, `search`. DB error -> `[]`. |
-| `await context.widgets(category, options)` | array of active widgets (`status = 1`) in that `category`, ordered by `sorting` then `id`. A non-empty category without data -> auto-inserts one default widget (`title = category`, `status = 1`, `sorting = 999`). Empty category -> all active widgets. Options: `{ status, pagesId, login, table }` (global widgets with `pagesId IS NULL` are included as well); `login: true` passes the rows through `asLoginWidgets` (editor markup), `table` overrides the CMS editor alias (default `widgets`). DB error -> `[]`. |
-| `await context.getWidget(category, options)` | one-call shortcut: same as `context.widgets(category, { ...options, login: res.locals.login })`; always an array of widget objects (original rows for guests, editor markup when logged in). Example: `const pagesWidgets = await context.getWidget('pagesWidgets');` |
+| `await context.widgets(category, options)` | array of active widgets (`status = 1`) in that `category`, ordered by `sorting` then `id`. A non-empty category without data -> auto-inserts one default widget (`title = category`, `status = 1`, `sorting = 999`). Empty category -> all active widgets. Options: `{ status, pagesId, login, table }` (global widgets with `pagesId IS NULL` are included as well); `login: true` passes the rows through `asLoginWidgets` (editor markup), `table` overrides the CMS editor alias (default `widgets`). Every row always has `action` (login-only widget card markup, `''` for guests). DB error -> `[]`. |
+| `await context.getWidget(category, options)` | one-call shortcut: same as `context.widgets(category, { ...options, login: res.locals.login })`; always an array of widget objects (original rows for guests, editor markup when logged in) with `action` already stamped for the view. Example: `const pagesWidgets = await context.getWidget('pagesWidgets');` - no mapping needed in the controller. |
+| `widgetAddActionHtml(category, login)` | global function (`system/helper/editor.js`, also `context.widgetAddActionHtml(category, options)` with `login` already read from `res.locals.login`, and `context.helpers.editor.widgetAddActionHtml`): login-only **Add Widget** action bar markup - `<div class="mirrel9-cms-widget-actions">` + `<button type="button" class="mirrel9-btn-primary" data-mirrel-action="add-widget" data-mirrel-widget-category="<category>">Add <category></button>` + `<span data-mirrel-widget-status role="status" aria-live="polite"></span>`. Returns `''` when `login` is false/omitted (the endpoint needs a login session), so a view prints `<%- pagesWidgetsAction %>` with no `if (login)` branch. Second argument may be an options object `{ login, label, pagesId }`: `label` = custom button text, `pagesId` -> `data-mirrel-pages-id` (page-scoped widget). Category/label are HTML-escaped; default category `pagesWidgets`. Example: `const pagesWidgetsAction = widgetAddActionHtml('pagesWidgets', login);` |
 | `await asLogin(dataReturn)` | global function (`system/helper/editor.js`, also `context.asLogin` / `context.helpers.editor.asLogin`): pass the controller's returned locals. When `dataReturn.login` is true and `dataReturn.post` exists -> returns a copy with every editable field replaced by internal widget markup: `post.content` by the full-toolbar Quill widget (`system/view/admin/partials/quill-editor.ejs`) and `post.title` + `post.h1`..`post.h6` by the inline contenteditable widget (`system/view/admin/partials/contenteditable.ejs`); both holders carry `mirrel-data-json="{ id, table, field }"`. Theme views print `<%- post[field] %>` directly (no `if (login)` branch); `system/public/js/cms-editor.js` saves the focused inline field with Ctrl+S through `PUT /api/v1/cms/posts/:id` body `{ field, content }`. When `login` is false / no post -> returns `dataReturn` unchanged (original field values). The original post object is never mutated; render failure -> `dataReturn` unchanged + warning, never throws. Example: `return asLogin(dataReturn);` |
-| `await asLoginWidgets(widgets, { login, table })` | global function (`system/helper/editor.js`, also `context.asLoginWidgets` / `context.helpers.editor.asLoginWidgets`): same editor conversion for an array of widget rows (`context.widgets(...)`). When `login` is true -> returns a new array where every row has `title` + `h1`..`h6` replaced by inline contenteditable widgets and `content` by the full-toolbar Quill widget, with `mirrel-data-json="{ id, table: 'widgets', field }"` so `cms-editor.js` saves via `PUT /api/v1/cms/widgets/:id`. `login` false / empty array -> array unchanged; original rows never mutated; render failure -> original array + warning. Theme views print `<%- widget[field] %>` directly (no `if (login)` branch). Example: `const pagesWidgets = await asLoginWidgets(await context.widgets('pagesWidgets'), { login });` (or the shortcut `await context.getWidget('pagesWidgets')`). |
+| `await asLoginWidgets(widgets, { login, table })` | global function (`system/helper/editor.js`, also `context.asLoginWidgets` / `context.helpers.editor.asLoginWidgets`): same editor conversion for an array of widget rows (`context.widgets(...)`). When `login` is true -> returns a new array where every row has `title` + `h1`..`h6` replaced by inline contenteditable widgets and `content` by the full-toolbar Quill widget, with `mirrel-data-json="{ id, table: 'widgets', field }"` so `cms-editor.js` saves via `PUT /api/v1/cms/widgets/:id`. `login` false / empty array -> array unchanged; original rows never mutated; render failure -> original array + warning. Every returned row also carries `action` (login-only widget card markup: `.mirrel9-drag-handle` + `.mirrel9-delete-handle` + Edit button, `''` for guests) - built by the global `widgetActionHtml(id)` / `widgetActionRows(widgets, login)` (`system/helper/editor.js`, also `context.widgetActionHtml` / `context.widgetActionRows`), so normally you never call them yourself. Theme views print `<%- widget[field] %>` directly (no `if (login)` branch). Example: `const pagesWidgets = await asLoginWidgets(await context.widgets('pagesWidgets'), { login });` (or the shortcut `await context.getWidget('pagesWidgets')`). |
 | `context.models.label/page/post/user/widget` | ready-made models (`findAll`, `findById`, `findBySlug`, `findLandingPage`, `findNavigation`, `create`, `update`, `remove`, etc.; see `system/model/*.model.js`) |
 | `context.helpers.format/sanitize/slug/pagination/navigation/label/post/widgets/editor` | system helpers: `formatDate`/`truncate`, `cleanHtml`/`cleanText`, `slugify`/`uniqueSlug`, `getPagination`/`buildMeta`, `pageHref`/`postHref`/`buildNavigation`/`findBreadcrumb`, plus the `label`, `post`, `widgets`, and `editor` helpers |
 | `context.req/res`, `context.params`, `context.query` | Express request; `query` is useful for custom filters/pagination (`?page=`, `?search=`) |
@@ -293,8 +294,12 @@ Path mapping:
 3. Choose the layout approach:
    - **Use the CMS layout** (recommended for content pages): `<%- include('partials/head') %>`,
      `<%- include('partials/navbar') %>`, `<%- include('partials/footer') %>`. The head already
-     loads Bootstrap 5 + `/assets/style.css` + `/assets/js/preview-bridge.js` (the `postMessage` bridge
-     that reports the current URL to the CMS when the page runs inside its `<iframe>`); the navbar
+     loads Bootstrap 5 + `/assets/style.css` + `/system/js/cms-editor.js` (its preview bridge part is
+     the `postMessage` bridge that reports the current URL to the CMS when the page runs inside its
+     `<iframe>`, and that forwards
+     a click on the login-only `[data-mirrel-action="edit-widget"]` button (part of
+     `widgets[].action`, so guests have no Edit button) as
+     `{ type: 'mirrel9:open-widget-request', id }` so the CMS opens its widget modal); the navbar
      reads `navigation`, `currentPath`, `login`, `sessionUser`.
    - **Standalone template** (full design from the HTML): write your own `<head>`, keep `<title>`
      dynamic, link the template CSS (`/assets/css/<name>.css`) and JS (`/assets/js/<name>.js`, `defer`).
@@ -305,9 +310,13 @@ Path mapping:
 6. When an editor is needed, print the global `cmsFooter` variable before `</body>`:
    `<%- cmsFooter %>`. It comes from `res.locals.cmsFooter` (`server.js`, rendered once at startup
    from the internal `system/view/admin/partials/cms-footer.ejs`: Quill CDN CSS + widget CSS
-   `/system/styles/quill-editor-custom.css` + JS + `/system/js/cms-editor.js`) and is `''` for
+   `/system/styles/quill-editor-custom.css` + Quill/Packery/Draggabilly CDN JS) and is `''` for
    guests, so no `if (login)` wrapper is needed - it works in any view (`themes/view/posts.ejs`,
-   `themes/view/home.ejs`; `themes/view/pages.ejs` still wraps the include in `if (login)`).
+   `themes/view/home.ejs`; `themes/view/pages.ejs` prints `<%- cmsFooter %>` too).
+   `/system/js/cms-editor.js` IS in `cmsFooter` (login-only): it is printed by
+   `cms-footer.ejs` (`defer`, `?v=<n>`), NOT by `themes/view/partials/head.ejs` anymore, so
+   guests receive no editor script (the preview bridge runs for the logged-in website session
+   inside the CMS `<iframe>`). The file WAJIB stays inside `system/public/js/`.
    Then return
    `return asLogin(dataReturn)` from the theme controller and fetch widget rows with
    `await context.getWidget('pagesWidgets')` (or pass rows through
@@ -324,7 +333,7 @@ Path mapping:
    </div>
    ```
 
-   The view prints `<%- post.content %>` / `<%- post[field] %>` (or `<%- widget[field] %>`) with no `if (login)` wrapper; only the `cms-footer` markup is login-gated (global `cmsFooter` variable from `res.locals.cmsFooter` in `server.js` - `''` for guests - printed with `<%- cmsFooter %>` in `posts.ejs` / `home.ejs`; `pages.ejs` wraps the include in `if (login)`). Each Quill holder has `data-mirrel-editor`,
+   The view prints `<%- post.content %>` / `<%- post[field] %>` (or `<%- widget[field] %>`) with no `if (login)` wrapper; only the `cms-footer` markup is login-gated (global `cmsFooter` variable from `res.locals.cmsFooter` in `server.js` - `''` for guests - printed with `<%- cmsFooter %>` in `posts.ejs` / `pages.ejs` / `home.ejs`). Each Quill holder has `data-mirrel-editor`,
    `data-mirrel-editor-field`, a unique random `id`, the initial field value (escaped by EJS) and
    `mirrel-data-json="{id, table, field}"`; each contenteditable holder has
    `data-mirrel-contenteditable`, `data-mirrel-editor-field`, a unique random `id`, the initial
@@ -340,15 +349,24 @@ Path mapping:
    `<div class="col-6 grid-item" data-id="<%= i.id %>">` cards. Only when `login` is
    true each card also gets a `<span class="mirrel9-drag-handle">` badge (guests get no
    handle, so the grid stays a plain Bootstrap `.col-*` layout). The markup comes from
-   the `action` property that `themes/controller/pages.controller.js` adds to every
-   `pagesWidgets` row: the two handle spans when `login` is true, `''` otherwise; the
-   view prints `<%- i.action %>` inside each `.grid-item`. `cms-footer` loads
-   Packery 3.0.0 + Draggabilly 3.0.0 and `cms-editor.js` treats the parent of every
+   the `action` property the system stamps on every widget row (`widgetActionRows` ->
+   `widgetActionHtml(id)` in `system/helper/editor.js`, applied automatically by
+   `context.widgets(...)` / `context.getWidget(...)` and `asLoginWidgets`; the theme
+   controller writes nothing): the two handle spans plus the **Edit** button
+   (`[data-mirrel-action="edit-widget"]`, `data-mirrel-widget-id="<id>"`,
+   `data-mirrel-widget-data="{id:'<id>', table:'widget'}"` - the preview bridge of
+   `cms-editor.js` turns its click into `mirrel9:open-widget-request`) when `login` is
+   true, `''` otherwise; the view prints `<%- i.action %>` inside each `.grid-item`.
+   The controller only does `const pagesWidgets = await context.getWidget('pagesWidgets');`.
+   `cms-footer` (login only) loads
+   Packery 3.0.0 + Draggabilly 3.0.0, `cms-editor.js` (`defer`) and
+   `/system/styles/drag-and-drop.css`, and `cms-editor.js`
+   treats the parent of every
    `.grid-item` that has a `.mirrel9-drag-handle` as a Packery grid (`itemSelector`/
    `columnWidth: '.grid-item'`, `gutter: 0` - spacing comes from the Bootstrap
-   column padding plus `padding-bottom` in `/system/styles/drag-and-drop.css`, linked
-   from `themes/view/partials/head.ejs` for every visitor; `server.js` serves that
-   single `/system` file publicly so guest cards stay styled). The grid carries
+   column padding plus `padding-bottom` in `/system/styles/drag-and-drop.css`; the file
+   is still listed in `PUBLIC_SYSTEM_ASSETS`, but its `<link>` is only printed for
+   logged-in requests). The grid carries
    `data-mirrel-widget-category="pagesWidgets"` (read as the save category, default
    `pagesWidgets`). On `dragItemPositioned` it collects
    `{ category, items: [{ id, sorting }] }` (`sorting` = 1-based visual index), emits it
@@ -362,8 +380,17 @@ Path mapping:
 
    Add Widget (`themes/view/pages.ejs`): only when `login` is true the widget container
    (`[data-mirrel-widget-grid-scope]`) also renders
-   `<button type="button" data-mirrel-action="add-widget" data-mirrel-widget-category="pagesWidgets">`
-   plus a `[data-mirrel-widget-status]` message element. `cms-editor.js` handles it with one
+   `<div class="mirrel9-cms-widget-actions"><button type="button" class="mirrel9-btn-primary" data-mirrel-action="add-widget" data-mirrel-widget-category="pagesWidgets">Add pagesWidgets</button><span data-mirrel-widget-status role="status" aria-live="polite"></span></div>`
+   (controller variable `pagesWidgetsAction`, built by the global helper
+   `widgetAddActionHtml('pagesWidgets', login)` in `system/helper/editor.js` - registered as
+   `global.widgetAddActionHtml` in `server.js`, also `context.widgetAddActionHtml(category)`
+   with `login` read from `res.locals.login`; second argument may be an options object
+   `{ login, label, pagesId }` where `label` replaces the button text and `pagesId` becomes
+   `data-mirrel-pages-id`; returns `''` for guests so no `if (login)` branch is needed;
+   printed with `<%- pagesWidgetsAction %>`; styled in `system/public/styles/drag-and-drop.css` -
+   `.mirrel9-cms-widget-actions` flex bar, `.mirrel9-btn-primary` pill button with
+   `:hover`/`:active`/`:focus-visible`/`:disabled` + `aria-busy` states, and the
+   `[data-mirrel-widget-status]` muted pill that is hidden while empty). `cms-editor.js` handles it with one
    delegated document click listener: `POST /api/v1/widgets` with body `{ category }`
    (optional `data-mirrel-pages-id` on the button or scope container is sent as `pagesId`;
    omitted = global widget `pagesId NULL`) using the session cookie / Bearer auth, then
@@ -376,15 +403,16 @@ Path mapping:
 
    Delete Widget (`themes/view/pages.ejs`): when `login` is true each widget card also
    renders `<span class="mirrel9-delete-handle" title="Delete widget" aria-label="Delete widget">Delete</span>`
-   (part of the `action` property built by `themes/controller/pages.controller.js` for
-   every `pagesWidgets` row; `''` for guests, printed with `<%- i.action %>`).
+   (part of the `action` property the system stamps on every widget row via
+   `widgetActionHtml(id)` / `context.getWidget(...)` - together with the drag handle and
+   the Edit button; `''` for guests, printed with `<%- i.action %>`).
    `cms-editor.js` handles it with one delegated document click listener: `window.confirm`
    first, then reads the id from the closest `.grid-item` (`data-mirrel-widget-id` or
    `data-id`) and sends `DELETE /api/v1/widgets/:id` using the session cookie; progress and
    errors show in `[data-mirrel-widget-status]` (the card/handle get `aria-busy` while the
    request runs) and the page reloads after a successful delete. Endpoint contract:
    `200 { success, message: 'Widget berhasil dihapus', data: null }`; `401` no auth, `403`
-   other role, `404` `Widget tidak ditemukan`. Guests never see the handle (`pagesWidgets[].action`
+   other role, `404` `Widget tidak ditemukan`. Guests never see the handle (`widgets[].action`
    is `''` without a login session) and the script itself is only served on a login session, so
    the whole delete flow is login-session only.
 
@@ -613,8 +641,8 @@ View:
   `res.locals.cmsFooter`, which is the markup when `login` is true and `''` for guests (global
   like `login`, so every view - `themes/view/posts.ejs`, `themes/view/home.ejs`, a custom theme -
   prints `<%- cmsFooter %>` with no `if (login)` wrapper and no `include()`).
-  `themes/view/pages.ejs` still wraps `<%- include('./../../system/view/admin/partials/cms-footer') %>`
-  in `if (login)`
+  `themes/view/pages.ejs` prints the same global now (it used to wrap
+  `<%- include('./../../system/view/admin/partials/cms-footer') %>` in `if (login)`).
   (`asLogin` / `asLoginWidgets` replace the editor fields only when `login = true`; see
   `themes/controller/posts.controller.js` / `themes/controller/pages.controller.js`). The field
   output itself (`<%- post[field] %>`, `<%- widget[field] %>`, `<%- post.content %>`) never needs
@@ -622,11 +650,14 @@ View:
   CDN tags (SRI), the widget CSS `/system/styles/quill-editor-custom.css` (styles for
   `.editor-widget`, `.editor-shell`, `.editor-actions`, `.editor-status`, `.editor-output` of
   `quill-editor.ejs` and `.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` of
-  `contenteditable.ejs`; do not duplicate them in `public/assets/style.css`) and
-  `/system/js/cms-editor.js`. The widget grid CSS `/system/styles/drag-and-drop.css` (styles
-  for the `.row.grid` / `.grid-item` / `.mirrel9-drag-handle` markup of `themes/view/pages.ejs`) is
-  linked from `themes/view/partials/head.ejs` for all visitors (public route). Public pages without an editor do not need this include;
-  `system/public/js/cms-editor.js` stops by itself when no editor is present.
+  `contenteditable.ejs`; do not duplicate them in `public/assets/style.css`). The widget grid CSS
+  `/system/styles/drag-and-drop.css` (styles for the `.row.grid` / `.grid-item` /
+  `.mirrel9-drag-handle` markup of `themes/view/pages.ejs`) is linked from the login-only
+  `system/view/admin/partials/cms-footer.ejs` (`cmsFooter`), and so is the script
+  `/system/js/cms-editor.js` (`defer`, `?v=<n>`; never from `themes/view/partials/head.ejs`
+  anymore): its first part is the preview bridge (active for the logged-in session inside the CMS
+  `<iframe>`), the editor parts stop by themselves when no editor markup is present. Public pages
+  without an editor do not need the `cmsFooter` include; guests get no editor tag at all.
   `cms-editor.js` initializes every `[data-mirrel-editor]` holder with `TOOLBAR_FULL` and every
   `[data-mirrel-contenteditable]` element as an inline field; Ctrl+S saves the active field
   through `PUT /api/v1/cms/posts/:id`. Quill's placeholder is read from the holder's
@@ -688,11 +719,14 @@ latest posts across pages, or a custom `limit`).
 - External CDNs (fonts, icons, sliders) are allowed because CSP is disabled, but pin the version and,
   when available, provide `integrity` + `crossorigin` like the repo examples.
 - Do not put CSS/JS/image files in `themes/view/` and do not delete default assets used by the
-  built-in views (`public/assets/style.css`, `public/assets/js/preview-bridge.js`, `system/public/**`,
-  `public/upload/photo.jpg`).
+  built-in views (`public/assets/style.css`, `system/public/**`, `public/upload/photo.jpg`).
 - Login-only system assets live in `system/public/` and are served at `/system/...`; guests get `404`,
-  except the public widget grid CSS `/system/styles/drag-and-drop.css` (linked from
-  `themes/view/partials/head.ejs` for guest widget cards).
+  except the public files listed in `PUBLIC_SYSTEM_ASSETS` in `server.js`: the widget grid CSS
+  `/system/styles/drag-and-drop.css` and `/system/js/cms-editor.js`. Since the `cms-footer.ejs`
+  revision both are loaded ONLY from the login-only `cms-footer` markup (`cmsFooter`): their
+  `<script>`/`<link>` tags are no longer in `themes/view/partials/head.ejs` (nor `/env.js`), so guest
+  pages never request them. `/system/js/cms-editor.js` WAJIB stays inside `system/public/js/`
+  (system folder) and must not move to `public/` or `head.ejs`.
 - Static caching (`server.js`): `/system` uses `maxAge: 0`, everything else under `public/` uses
   `maxAge: '1h'`. An edited theme CSS/JS file can therefore look "unchanged" for up to an hour in the
   browser; add `?v=<n>` to the asset URL while developing or hard-reload (Ctrl+F5). Do not add a

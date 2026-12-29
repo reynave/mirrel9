@@ -191,7 +191,8 @@ async function applyThemeController(viewName, locals, context = {}) {
  * @returns {{ req: object, res: object, params: object, query: object, db: object,
  *   label: Function, post: Function, widgets: Function, getWidget: Function,
  *   models: { label: object, page: object, post: object, user: object, widget: object },
- *   asLogin: Function, asLoginWidgets: Function,
+ *   asLogin: Function, asLoginWidgets: Function, widgetActionHtml: Function,
+ *   widgetActionRows: Function, widgetAddActionHtml: Function,
  *   helpers: { format: object, sanitize: object, slug: object, pagination: object,
  *     navigation: object, label: object, post: object, widgets: object,
  *     editor: object } }}
@@ -233,7 +234,8 @@ function buildThemeContext(req, res) {
     widgets: widgetsHelper,
     // Ambil widget + editor markup sekaligus sesuai `res.locals.login`:
     // `const pagesWidgets = await context.getWidget('pagesWidgets');`
-    // (login false -> baris asli, login true -> field editor CMS).
+    // (login false -> baris asli + `action: ''`, login true -> field editor CMS
+    // + `action` berisi handle drag, badge Delete, dan tombol Edit).
     getWidget,
     // Data return sesuai status login: login true -> `post.content` diganti
     // widget Quill full, login false -> data asli. `title`/`h1`..`h6` dirender
@@ -244,6 +246,26 @@ function buildThemeContext(req, res) {
     // `context.widgets(...)` (target CMS `widgets`, field `title`/`h1`..`h6`/`content`).
     // Global: `await asLoginWidgets(widgets, { login, table })`.
     asLoginWidgets: editorHelper.asLoginWidgets,
+    // Markup aksi kartu widget (login-only) untuk satu baris widget:
+    // handle drag + badge Delete + tombol Edit. Global: `widgetActionHtml(id)`.
+    widgetActionHtml: editorHelper.widgetActionHtml,
+    // Stamping `action` ke array widget sesuai status login:
+    // `widgetActionRows(widgets, login)` (sudah otomatis lewat `context.widgets`).
+    widgetActionRows: editorHelper.widgetActionRows,
+    // Markup bar "Add Widget" (login-only) untuk satu category widget: tombol
+    // `[data-mirrel-action="add-widget"]` + elemen `[data-mirrel-widget-status]`.
+    // `login` sudah diisi dari `res.locals.login`, jadi cukup satu argumen:
+    // `const pagesWidgetsAction = context.widgetAddActionHtml('pagesWidgets');`
+    // (tamu -> `''`). Opsi: `context.widgetAddActionHtml('pagesWidgets', { label, pagesId, login })`.
+    // Global: `widgetAddActionHtml(category, login)`.
+    widgetAddActionHtml: (category = '', options) => {
+      const overrides = options && typeof options === 'object' ? options : {};
+      const loginOverride = typeof options === 'boolean' ? options : overrides.login;
+      return editorHelper.widgetAddActionHtml(category, {
+        ...overrides,
+        login: loginOverride === undefined ? login : Boolean(loginOverride),
+      });
+    },
     models: {
       label: require('../model/label.model'),
       page: require('../model/page.model'),

@@ -14,7 +14,7 @@ Locals shapes and the view side are documented in `themes/view/README.md`; read 
 | File | View | Notes |
 | --- | --- | --- |
 | `home.controller.js` | `themes/view/home.ejs` | example of `context.label`, `context.post`, `context.widgets` |
-| `pages.controller.js` | `themes/view/pages.ejs` | passes the built-in page locals through, renders `pagesWidgets` editor fields with `asLoginWidgets` when logged in, and adds `action` to every `pagesWidgets` row (login-only drag/delete handle markup, `''` for guests) |
+| `pages.controller.js` | `themes/view/pages.ejs` | passes the built-in page locals through and returns `pagesWidgets` from the one-call shortcut `await context.getWidget('pagesWidgets')` (editor fields when logged in + `action` stamped by the system: login-only drag/delete/edit markup, `''` for guests) |
 | `posts.controller.js` | `themes/view/posts.ejs` | ends with `return asLogin(dataReturn);` (see below) |
 | `about.controller.js` | `themes/view/about.ejs` | minimal example (returns only `otherData`) |
 | `README.md` | — | this file |
@@ -76,12 +76,13 @@ per-option details: `AI-AGENT/agent-cms.md` section 4.3.
 | `context.db.query(sql, params)` | mysql2 `pool.query` -> array of rows, `?` binding. Throws when DB is down -> wrap in `try/catch`. |
 | `context.label(name, fallback)` | `label.content`; missing row is auto-inserted. Also `.row(name)` -> `{ id, name, content, href }`, `.all()` -> `{ name: content }`. `label.name` max 50 chars. |
 | `context.post(key, options)` | one post by URL slug (number = id; `{ by: 'category' }` read-only); missing slug **auto-inserts** a default post. `.all(options)` -> array. |
-| `context.widgets(category, options)` | active widgets (`status = 1`) for a category; unknown category **auto-inserts** one default widget. With `{ login: true }` the rows are passed through `asLoginWidgets` (editor markup); `{ table }` optionally sets the CMS alias. |
-| `context.getWidget(category, options)` | shortcut for `context.widgets(category, { ...options, login: res.locals.login })`: one call/one array, original rows for guests and editor markup for logged-in users. |
+| `context.widgets(category, options)` | active widgets (`status = 1`) for a category; unknown category **auto-inserts** one default widget. With `{ login: true }` the rows are passed through `asLoginWidgets` (editor markup); `{ table }` optionally sets the CMS alias. Every row always carries `action` (`widgetActionHtml(row.id)` when logged in, `''` for guests). |
+| `context.getWidget(category, options)` | shortcut for `context.widgets(category, { ...options, login: res.locals.login })`: one call/one array, original rows for guests and editor markup for logged-in users, and `action` already filled for the view. |
 | `context.models.label/page/post/user/widget` | ready-made models (see `system/model/*.model.js`). |
 | `context.helpers.format/sanitize/slug/pagination/navigation/label/post/widgets/editor` | system helpers (see `system/helper/*.js`). |
 | `context.asLogin` | same function as the global `asLogin` (see below). |
 | `context.asLoginWidgets` | same function as the global `asLoginWidgets` (widget rows from `context.widgets(...)`). |
+| `context.widgetAddActionHtml(category, options)` | same helper as the global `widgetAddActionHtml(category, login)` with `login` already read from `res.locals.login`, so `context.widgetAddActionHtml('pagesWidgets')` returns the **Add Widget** bar markup when logged in and `''` for guests. `options` (optional): `{ login, label, pagesId }` (`label` = custom button text, `pagesId` -> `data-mirrel-pages-id`). |
 | `context.req`, `context.res`, `context.params`, `context.query` | Express access, e.g. `query.page`, `query.search`. |
 
 Auto-insert note: `label(...)`, `post('<slug>')`, and `widgets('<category>')` **write to the
@@ -93,11 +94,11 @@ initial content editable later through the `label` / `post` / `widget` tables.
 | Step | File / line |
 | --- | --- |
 | **Definition** | `system/helper/editor.js:93` — `async function asLogin(dataReturn)` |
-| **Export** | `system/helper/editor.js` — `module.exports = { EDITOR_FIELDS, CONTENTEDITABLE_FIELDS, POST_TABLE, WIDGET_TABLE, renderEditorWidget, renderContentEditableWidget, asLogin, asLoginWidgets }` |
-| **Global registration** | `server/server.js` (`const { asLogin, asLoginWidgets } = require('./system/helper/editor');`, then `global.asLogin = asLogin;` and `global.asLoginWidgets = asLoginWidgets;`) |
-| **Why no import is needed** | `global.asLogin` / `global.asLoginWidgets` make the bare identifiers available in every theme controller, e.g. `themes/controller/posts.controller.js` (`return asLogin(dataReturn);`); `themes/controller/pages.controller.js` uses the one-call shortcut `await context.getWidget('pagesWidgets')` |
-| **Alternative access** | `context.asLogin`, `context.asLoginWidgets`, and `context.helpers.editor.*` (`system/helper/theme.js`) |
-| **Type declaration** | `system/types/globals.d.ts` — `declare function asLogin<T>(dataReturn: T): Promise<T>` and `declare function asLoginWidgets<T>(widgets: T, options?): Promise<T>` |
+| **Export** | `system/helper/editor.js` — `module.exports = { EDITOR_FIELDS, CONTENTEDITABLE_FIELDS, POST_TABLE, WIDGET_TABLE, WIDGET_DRAG_HANDLE_HTML, WIDGET_DELETE_HANDLE_HTML, renderEditorWidget, renderContentEditableWidget, widgetActionHtml, widgetActionRows, widgetAddActionHtml, asLogin, asLoginWidgets }` |
+| **Global registration** | `server/server.js` (`const { asLogin, asLoginWidgets, widgetActionHtml, widgetActionRows, widgetAddActionHtml } = require('./system/helper/editor');`, then `global.asLogin = asLogin;`, `global.asLoginWidgets = asLoginWidgets;`, `global.widgetActionHtml = widgetActionHtml;`, `global.widgetActionRows = widgetActionRows;`, `global.widgetAddActionHtml = widgetAddActionHtml;`) |
+| **Why no import is needed** | `global.asLogin` / `global.asLoginWidgets` / `global.widgetActionHtml` / `global.widgetActionRows` / `global.widgetAddActionHtml` make the bare identifiers available in every theme controller, e.g. `themes/controller/posts.controller.js` (`return asLogin(dataReturn);`); `themes/controller/pages.controller.js` uses the one-call shortcut `await context.getWidget('pagesWidgets')` (which stamps `action`) plus `widgetAddActionHtml(temp, login)` |
+| **Alternative access** | `context.asLogin`, `context.asLoginWidgets`, `context.widgetActionHtml`, `context.widgetActionRows`, `context.widgetAddActionHtml` (login pre-filled from `res.locals.login`), and `context.helpers.editor.*` (`system/helper/theme.js`) |
+| **Type declaration** | `system/types/globals.d.ts` — `declare function asLogin<T>(dataReturn: T): Promise<T>`, `declare function asLoginWidgets<T>(widgets: T, options?): Promise<T>`, `declare function widgetActionHtml(id: number \| string): string`, `declare function widgetActionRows<T>(widgets: T, login?): T` and `declare function widgetAddActionHtml(category?, login?): string` |
 | **Partial it renders** | `system/view/admin/partials/quill-editor.ejs` for `content` (full toolbar) and `system/view/admin/partials/contenteditable.ejs` for `title` + `h1`..`h6` (inline contenteditable); both internal, never edit or include directly. The `table` local selects the CMS alias (`posts` or `widgets`). |
 
 Behavior (`system/helper/editor.js`):
@@ -151,31 +152,68 @@ Widget rows (`context.widgets(...)`) use `context.getWidget` for the one-call pa
 
 ```js
 const pagesWidgets = await context.getWidget('pagesWidgets');
-// login false -> original rows; login true -> title/h1..h6 inline contenteditable,
-// content full Quill widget, all targets save via PUT /api/v1/cms/widgets/:id
+// login false -> original rows + action: ''; login true -> title/h1..h6 inline contenteditable,
+// content full Quill widget, all targets save via PUT /api/v1/cms/widgets/:id,
+// and action filled with the widget card markup (drag handle + Delete + Edit button)
 // Equivalents: await context.widgets('pagesWidgets', { login })
 //              await asLoginWidgets(await context.widgets('pagesWidgets'), { login })
 ```
 
 - `context.getWidget(category, options)` reads `res.locals.login` (unless `options.login`
   overrides it), fetches through `context.widgets` (including auto-insert), then applies
-  `asLoginWidgets`; the result is always an array of widget objects.
+  `asLoginWidgets`; the result is always an array of widget objects, and every row already
+  carries `action` (no mapping in the theme controller).
 - `asLoginWidgets(widgets, { login, table })` returns the array unchanged when `login` is
   false, never mutates the original rows, and on partial render failure returns the original
   array + warning (never throws). `table` defaults to the `widgets` CMS alias; the view prints
   `<%- item.title %>`, `<%- item.h1 %>`..`<%- item.h6 %>` and `<%- item.content %>` and prints
   `cms-footer` only when `login` is true (see `themes/view/pages.ejs`; other views can print the
   global `cmsFooter` variable instead).
-- `pages.controller.js` also maps each row to add `action`: the login-only widget grid handle
-  markup (`<span class="mirrel9-drag-handle">` + `<span class="mirrel9-delete-handle">`) when
-  `login` is true, or `''` for guests. `themes/view/pages.ejs` prints `<%- i.action %>` inside
-  each `.grid-item` (no `if (login)` branch):
+- `action` (every widget row, both login states) is **stamped by the system**, not by the theme
+  controller: `context.widgets(...)` / `context.getWidget(...)` (`system/helper/widget.js`) and
+  `asLoginWidgets` (`system/helper/editor.js`) add `action` to each row via
+  `widgetActionRows(rows, login)` -> `widgetActionHtml(row.id)` (global function, `server.js`).
+  Logged in, `action` is the widget card markup - `<span class="mirrel9-drag-handle">` +
+  `<span class="mirrel9-delete-handle">` + the **Edit** button
+  `<button type="button" class="mirrel9-edit-button" data-mirrel-action="edit-widget"
+  data-mirrel-widget-id="<id>" data-mirrel-widget-data="{id:'<id>', table:'widget'}">Edit</button>`
+  (the three classes are styled as pills in `system/public/styles/drag-and-drop.css`); for guests it
+  is `''`. All three need the login session: the handles drive drag & drop /
+  `DELETE /api/v1/widgets/:id`, and the Edit button is read by the preview bridge of
+  `cms-editor.js` (`mirrel9:open-widget-request` -> widget modal in the Angular CMS Home). Numeric
+  ids only: a row without a positive integer id gets the handles but no Edit button.
+  So a theme controller needs no mapping at all - one line is enough, and the view prints
+  `<%- i.action %>` inside each `.grid-item` with no `if (login)` branch:
   ```js
-  const pagesWidgets = (await context.getWidget('pagesWidgets')).map((item) => ({
-    ...item,
-    action: login ? WIDGET_ACTION_HTML : '',
-  }));
+  const pagesWidgets = await context.getWidget('pagesWidgets');
   ```
+
+  ```ejs
+  <% pagesWidgets.forEach((i) => { %>
+    <div class="col-6 grid-item" data-id="<%= i.id %>">
+      <%- i.action %>
+      ...
+    </div>
+  <% }); %>
+  ```
+- the **Add Widget** bar is stamped by the system too: `widgetAddActionHtml(category, login)`
+  (global, `server.js`; `context.widgetAddActionHtml(category)` fills `login` from
+  `res.locals.login`) returns the bar markup when logged in and `''` for guests, so the
+  controller has no `if (login)` branch either:
+  ```js
+  const pagesWidgetsAction = widgetAddActionHtml('pagesWidgets', login); // '' for guests
+  ```
+  ```ejs
+  <div class="col-12"><%- pagesWidgetsAction %></div>
+  ```
+  Logged in, it is `<div class="mirrel9-cms-widget-actions">` + the primary button
+  `<button type="button" class="mirrel9-btn-primary" data-mirrel-action="add-widget"
+  data-mirrel-widget-category="pagesWidgets">Add pagesWidgets</button>` + the
+  `[data-mirrel-widget-status]` message span (also used by drag & drop order and Delete
+  status). Optional `options`/second argument object: `{ label, pagesId }` (`label` = custom
+  button text, `pagesId` -> `data-mirrel-pages-id` so the new widget belongs to that page).
+  Styled in `system/public/styles/drag-and-drop.css` (`.mirrel9-cms-widget-actions`,
+  `.mirrel9-btn-primary`, `[data-mirrel-widget-status]`).
 - `cms.model.js` allows `widget`/`widgets` to update `content`, `title`, `h1`..`h6`; the `widget`
   table has `h1`..`h6` columns (selected by `widget.model.js`).
 
@@ -205,8 +243,9 @@ return { siteName, post, widgets, totalPosts };
 
 Global variables from `res.locals` (EJS globals such as `formatDate`, `pageHref`,
 `postHref`, `currentPath`, `login`, `cmsFooter`) are **not** injected into controller scope - use
-`context.helpers.*`, `context.res.locals`, or `context.req` instead. The only global
-function intended for controllers is `asLogin`.
+`context.helpers.*`, `context.res.locals`, or `context.req` instead. The global functions
+intended for controllers are `asLogin`, `asLoginWidgets`, `widgetActionHtml`,
+`widgetActionRows` and `widgetAddActionHtml` (all registered in `server.js`).
 
 ## Rules for this folder
 

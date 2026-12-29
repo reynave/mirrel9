@@ -19,7 +19,7 @@ server/
 │       └── admin/partials/  # internal partials (DO NOT EDIT; see its README.md)
 │           ├── quill-editor.ejs        # Quill widget, full toolbar (rendered by asLogin for post.content)
 │           ├── contenteditable.ejs     # Inline contenteditable widget (rendered by asLogin for title + h1..h6)
-│           ├── cms-footer.ejs        # Quill/Packery/Draggabilly CDN assets + cms-editor.js (server.js -> res.locals.cmsFooter)
+│           ├── cms-footer.ejs        # Login-only: cms-editor.js (defer) + drag-and-drop.css + /env.js + Quill/Packery/Draggabilly CDN (server.js -> res.locals.cmsFooter, '' for guests)
 │           └── README.md         # Explanation of this internal partials folder
 ├── install/                 # /install wizard - DELETE THIS FOLDER WHEN DONE
 ├── themes/
@@ -55,14 +55,22 @@ EDIT RULES
   (`<%- cmsFooter %>` before `</body>`): it comes from `res.locals.cmsFooter` in `server.js`
   (the `system/view/admin/partials/cms-footer.ejs` markup when `login` is true, `''` for guests),
   so any view can use it without an `if (login)` wrapper (`themes/view/posts.ejs`,
-  `themes/view/home.ejs`); `themes/view/pages.ejs` still wraps
-  `<%- include('./../../system/view/admin/partials/cms-footer') %>` in `if (login)`.
+  `themes/view/pages.ejs`, `themes/view/home.ejs`). The partial holds every editor tag
+  (`cms-editor.js` `defer`, `drag-and-drop.css`, `/env.js`, Quill/Packery/Draggabilly CDN) and
+  is login-only; `/system/js/cms-editor.js` WAJIB stays in `system/public/js/` and is never
+  loaded from `themes/view/partials/head.ejs`.
   Editor widgets are rendered automatically by `asLogin(dataReturn)` for `post` rows and
   `asLoginWidgets(widgets, { login })` for `context.widgets(...)` rows: `content` uses the
   full-toolbar Quill widget (`quill-editor.ejs`), while `title` + `h1`..`h6` use
   the inline contenteditable widget (`contenteditable.ejs`, saved with Ctrl+S, no Quill simple
   toolbar). Themes never include or edit those partials and never write `contenteditable` /
   `mirrel-data-json` markup themselves; views only print `<%- record[field] %>`.
+  `context.widgets(...)` / `context.getWidget(...)` also stamp every widget row with `action`
+  (global `widgetActionHtml(id)` / `widgetActionRows(widgets, login)` in
+  `system/helper/editor.js`): login-only drag handle + Delete badge + Edit button, `''` for
+  guests, printed by the view as `<%- item.action %>` with no login branch. The login-only
+  Add Widget bar comes from the global `widgetAddActionHtml(category, login)` in the same
+  helper (`''` for guests, printed as `<%- pagesWidgetsAction %>`).
 - install/ is only used during installation; once finished this folder may be deleted.
 - New page theme: add themes/view/<name>.ejs then fill the
   pages.themes column with that <name> (letters/digits, -, _).

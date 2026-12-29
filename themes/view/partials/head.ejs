@@ -5,9 +5,10 @@
 <meta name="theme-color" content="#0b1220">
 <%# External CDNs are fine (CSP is disabled in server.js; there is no <meta> CSP
     here). Bootstrap CSS from jsDelivr is pinned to a version + SRI; site styles live in
-    /assets/style.css. The drag & drop widget grid (.row.grid + .col-* .grid-item +
-    .mirrel9-drag-handle in pages.ejs) has its own public CSS at /system/styles/drag-and-drop.css
-    so widget cards stay tidy for guests. %>
+    /assets/style.css. This partial only loads those two files: the widget grid CSS
+    (/system/styles/drag-and-drop.css), the CMS script (/system/js/cms-editor.js) and
+    /env.js (`window.apiUrl`) are login-only and printed by
+    system/view/admin/partials/cms-footer.ejs through the global `cmsFooter` variable
+    (empty string for guests). %>
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.9/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
 <link rel="stylesheet" href="/assets/style.css">
-

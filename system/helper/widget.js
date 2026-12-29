@@ -24,6 +24,13 @@ const widgetModel = require('../model/widget.model');
  *   diubah dan tetap array widget). `table` opsional untuk alias CMS target
  *   editor (default `widgets`).
  *
+ * Setiap baris hasil juga selalu punya `action` (aksi kartu widget ala CMS):
+ * - `login` true  -> markup handle drag + badge delete + tombol Edit
+ *   (`widgetActionHtml(row.id)` di `system/helper/editor.js`)
+ * - `login` false -> `''`
+ * View cukup mencetak `<%- item.action %>` tanpa cabang `if (login)` dan tanpa
+ * helper tambahan di theme controller.
+ *
  * Contoh:
  *   const widgets = await context.widgets('HAHAHA'); // array widget category
  *   const global = await context.widgets('footer', { pagesId: page.id });
@@ -78,11 +85,13 @@ async function widgets(category = '', options = {}) {
     return [];
   }
 
-  if (!login) return rows;
-
   // Lazy require keeps the widget helper light and avoids circular deps at boot.
-  const { asLoginWidgets } = require('./editor');
-  return asLoginWidgets(rows, { login: true, table: safeOptions.table });
+  const { asLoginWidgets, widgetActionRows } = require('./editor');
+
+  if (!login) return widgetActionRows(rows, false);
+
+  const editable = await asLoginWidgets(rows, { login: true, table: safeOptions.table });
+  return widgetActionRows(editable, true);
 }
 
 widgets.all = widgets;

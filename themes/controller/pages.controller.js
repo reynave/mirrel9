@@ -21,6 +21,8 @@
  *               (auto-inserts a default widget when the category has no data yet)
  *             - getWidget(category, options) -> `widgets(category)` already passed
  *               through `asLoginWidgets` using `res.locals.login` (one call/one array)
+ *             - widgetAddActionHtml(category, options) -> login-only "Add Widget" bar
+ *               markup (`''` for guests), `login` taken from `res.locals.login`
  *             - models.label / page / post / user / widget -> ready-to-use queries
  *             - helpers.format / sanitize / slug / pagination / navigation / label / post / widgets
  *
@@ -38,26 +40,25 @@
  *   Each editor target saves through `PUT /api/v1/cms/widgets/:id` body
  *   `{ field, content }` via `system/public/js/cms-editor.js`. The original
  *   widget rows are never mutated.
- * - `pagesWidgets[].action` (every row, both cases): login-only action markup
- *   for one widget card - the `.mirrel9-drag-handle` badge plus the
- *   `.mirrel9-delete-handle` badge - or `''` when there is no login session.
- *   The view prints it with `<%- i.action %>` (no `if (login)` branch), so
- *   guests keep a plain Bootstrap `.col-*` grid. Drag & drop / delete are
- *   handled by `system/public/js/cms-editor.js`.
+ * - `pagesWidgets[].action` (every row, both cases) is **already provided by the
+ *   system**: `context.getWidget('pagesWidgets')` stamps it with
+ *   `widgetActionHtml(id)` (`system/helper/editor.js`) when `login` is true
+ *   (`.mirrel9-drag-handle` + `.mirrel9-delete-handle` + the **Edit** button
+ *   `[data-mirrel-action="edit-widget"]`) or `''` for guests. This controller
+ *   therefore needs no mapping at all - it just returns the array. The view
+ *   prints `<%- i.action %>` (no `if (login)` branch), so guests keep a plain
+ *   Bootstrap `.col-*` grid. Drag & drop / delete / edit are handled by
+ *   `system/public/js/cms-editor.js`.
+ * - `pagesWidgetsAction` (the "Add Widget" bar, printed with
+ *   `<%- pagesWidgetsAction %>` next to the grid) is **also provided by the
+ *   system**: `widgetAddActionHtml(category, login)` (global, `system/helper/editor.js`)
+ *   returns the bar markup (button `data-mirrel-action="add-widget"` +
+ *   `data-mirrel-widget-status`) when `login` is true and `''` for guests, so no
+ *   `if (login)` branch is needed anywhere. `context.widgetAddActionHtml(category)`
+ *   is the same helper with `login` already read from `res.locals.login`.
  *
  * The returned object is merged into locals (it may override built-in values).
  */
-
-/**
- * Login-only action markup for one widget card (`pagesWidgets[].action`).
- * The handle classes carry the `mirrel9-` prefix so custom template classes
- * cannot collide with them; `cms-editor.js` binds drag & drop to
- * `.mirrel9-drag-handle` and the delete flow to `.mirrel9-delete-handle`.
- */
-const WIDGET_ACTION_HTML = [
-  '<span class="mirrel9-drag-handle" title="Drag to reorder widget" aria-label="Drag to reorder widget">Drag and drop</span>',
-  '<span class="mirrel9-delete-handle" title="Delete widget" aria-label="Delete widget">Delete</span>',
-].join('\n');
 
 module.exports = async function pagesController(locals, context) {
   const {
@@ -69,9 +70,7 @@ module.exports = async function pagesController(locals, context) {
     posts = [],
     breadcrumb = [],
     children = [],
-    pagination = null,
-    // `login` comes from res.locals (global); the context fallback keeps this
-    // controller working when locals are built manually.
+    pagination = null, 
     login = Boolean(context && context.res && context.res.locals && context.res.locals.login),
   } = locals || {};
 
@@ -82,16 +81,28 @@ module.exports = async function pagesController(locals, context) {
   // );
   // const totalPagePosts = Number(rows[0] ? rows[0].total : 0);
   // One call returns an array of widget objects for both cases:
-  // - guest     -> original widget rows (raw field values)
+  // - guest     -> original widget rows (raw field values) + `action: ''`
   // - logged in -> rows with `title`, `h1`..`h6` as inline contenteditable
-  //                widgets and `content` as the Quill widget
-  // Every row also gets `action`: the login-only handle markup (drag handle +
-  // delete badge) when `login` is true, or '' for guests. The view prints it
-  // directly with `<%- i.action %>`.
-  const pagesWidgets = (await context.getWidget('pagesWidgets')).map((item) => ({
-    ...item,
-    action: login ? WIDGET_ACTION_HTML : '',
-  }));
+  //                widgets, `content` as the Quill widget, and `action` filled
+  //                with the widget card markup (drag handle + Delete badge +
+  //                Edit button for the CMS preview bridge)
+  // `getWidget` (see system/helper/widget.js + system/helper/editor.js) stamps
+  // `action` itself, so the view prints `<%- i.action %>` with no mapping here.
+  let temp = 'pagesWidgets';
+  const pagesWidgets = await context.getWidget(temp);
+  
+  // "Add Widget" action bar (`themes/view/pages.ejs` prints it with
+  // `<%- pagesWidgetsAction %>`). Built by the global helper
+  // `widgetAddActionHtml(category, login)` (`system/helper/editor.js`, registered
+  // in `server.js`): login -> bar markup (button
+  // `[data-mirrel-action="add-widget"]` + `[data-mirrel-widget-status]`), guest ->
+  // `''` (`POST /api/v1/widgets` needs the login session), so the view needs no
+  // `if (login)` branch. Shortcut with `login` from `res.locals.login`:
+  // `context.widgetAddActionHtml(temp)`. Styled in
+  // `system/public/styles/drag-and-drop.css` (`.mirrel9-cms-widget-actions`,
+  // `.mirrel9-btn-primary`, `[data-mirrel-widget-status]`).
+  const pagesWidgetsAction = widgetAddActionHtml(temp, login);
+
 
   const dataReturn =  {
     // Built-in variables used by themes/view/pages.ejs
@@ -107,8 +118,8 @@ module.exports = async function pagesController(locals, context) {
     login,
 
     // Additional custom variables
-    // totalPagePosts,
     pagesWidgets,
+    pagesWidgetsAction,
   };
  
   return asLogin(dataReturn);

@@ -1,42 +1,62 @@
 <%#
   CMS footer assets for logged-in admin/editor views that use the editor
-  widgets (e.g. themes/view/posts.ejs and themes/view/pages.ejs): Quill is only
-  used for `post.content`; the inline contenteditable widgets rendered by
-  `contenteditable.ejs` (title + h1..h6) are handled by `cms-editor.js` with
-  Ctrl+S (no Quill instance).
+  widgets (e.g. themes/view/posts.ejs, themes/view/pages.ejs and
+  themes/view/home.ejs): Quill is only used for `post.content`; the inline
+  contenteditable widgets rendered by `contenteditable.ejs` (title + h1..h6)
+  are handled by `cms-editor.js` with Ctrl+S (no Quill instance).
 
   Internal system partial (system/view/admin/partials) - DO NOT EDIT.
+  `server.js` renders this partial once at startup and sends the markup through
+  `res.locals.cmsFooter` ONLY when `login` is true (`''` for guests), so every tag
+  below is login-only. Include it at the end of <body> by printing the global
+  cmsFooter variable (recommended, no `if (login)` branch) or with the old
+  `if (login)` include - both render this same markup.
+
+  REVISI (login-only): `cms-editor.js` is printed HERE again (NOT in
+  `themes/view/partials/head.ejs` anymore) and `/system/styles/drag-and-drop.css`
+  + `/env.js` moved here too, so guests receive none of them. Rules:
+    - `/system/js/cms-editor.js` WAJIB berada di folder system
+      (`server/system/public/js/cms-editor.js`, disajikan di `/system/js/...`) dan
+      hanya dimuat/diakses saat login. Jangan pindahkan ke `public/` atau ke
+      `themes/view/partials/head.ejs` (yang dimuat semua pengunjung).
+    - Di dalam `<iframe>` CMS Angular, session website diasumsikan sudah login
+      (cookie `mirrel9.sid` di-set `POST /api/v1/auth/session`), jadi jembatan
+      preview (`mirrel9:preview-url` / `mirrel9:open-widget-request`) ikut aktif.
+
   Pinned version + SRI (external CDN is allowed; CSP is disabled in server.js).
   Loaded here, in order:
-    1. quill.snow.css (CDN)      -> Quill base theme
-    2. quill-editor-custom.css   -> widget classes from quill-editor.ejs
+    1. /system/js/cms-editor.js?v=20261229-2 (`defer`) -> CMS editor script + preview
+                                    bridge; initializes every [data-mirrel-editor] holder,
+                                    [data-mirrel-contenteditable] inline field, widget
+                                    Add/Delete buttons and the drag-and-drop grid.
+                                    `defer` keeps the classic tags below running first.
+    2. /system/styles/drag-and-drop.css -> widget grid layout (`.row.grid`, `.grid-item`,
+                                    `.mirrel9-drag-handle`, Add Widget bar, status pill,
+                                    drag states)
+    3. /env.js                   -> browser global `apiUrl` (`const apiUrl`; `window.apiUrl`)
+    4. quill.snow.css (CDN)      -> Quill base theme
+    5. quill-editor-custom.css   -> widget classes from quill-editor.ejs
                                     (.editor-widget, .editor-shell, .editor-actions,
                                     .editor-status, .editor-output) and
                                     contenteditable.ejs (.post-inline-widget,
                                     .post-inline-editor, .post-inline-status)
-    3. quill.js (CDN)            -> Quill core
-    4. packery.pkgd.min.js (CDN) -> widget grid layout (`.row.grid` + `.grid-item`)
-    5. draggabilly.pkgd.min.js   -> widget drag handle (`.mirrel9-drag-handle`)
-    6. cms-editor.js             -> init every [data-mirrel-editor] holder,
-                                    [data-mirrel-contenteditable] inline field and
-                                    widget drag-and-drop grid
+    6. quill.js (CDN)            -> Quill core
+    7. packery.pkgd.min.js (CDN) -> widget grid layout (`.row.grid` + `.grid-item`)
+    8. draggabilly.pkgd.min.js   -> widget drag handle (`.mirrel9-drag-handle`)
 
-  Widget grid styles (`.row.grid`, `.grid-item`, `.mirrel9-drag-handle`, drag states) live
-  in `/system/styles/drag-and-drop.css`, linked from
-  `themes/view/partials/head.ejs` for every visitor so guest cards stay styled too.
   Include this partial at the end of <body> only when login is true.
 %>
+
+<script src="/system/js/cms-editor.js?v=20261229-2" defer></script>
+
 <link rel="stylesheet" href="/system/styles/drag-and-drop.css">
 <%# Global REST API base URL for browser scripts is loaded from /env.js (route in
     server.js): it contains `const apiUrl = '/api/v1';` and `window.apiUrl = apiUrl;`.
     Scripts loaded after this can use `apiUrl` or `window.apiUrl`,
     e.g. fetch(`${window.apiUrl}/health`). %>
 <script src="/env.js"></script>
-<%# Preview URL bridge: when the website is framed by the Angular CMS Home <iframe>,
-    this script sends the current page URL to the parent with postMessage so the
-    `URL: ...` text in the CMS top navigator follows navigation inside the iframe.
-    Outside an iframe (opened directly) the script does nothing. %>
-<script src="/assets/js/preview-bridge.js" defer></script>
+
+
 
 
 <link href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css" rel="stylesheet" integrity="sha384-ecIckRi4QlKYya/FQUbBUjS4qp65jF/J87Guw5uzTbO1C1Jfa/6kYmd6dXUF6D7i" crossorigin="anonymous">
@@ -44,4 +64,3 @@
 <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js" integrity="sha384-utBUCeG4SYaCm4m7GQZYr8Hy8Fpy3V4KGjBZaf4WTKOcwhCYpt/0PfeEe3HNlwx8" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/packery@3.0.0/dist/packery.pkgd.min.js" integrity="sha384-cBbRg4ok8tBz0GBY6OlLgHPkpVzWOPLpWhUxZRBplRCoyCncFoArSZyPryj2GIx2" crossorigin="anonymous"></script>
 <script src="https://cdn.jsdelivr.net/npm/draggabilly@3.0.0/dist/draggabilly.pkgd.min.js" integrity="sha384-sIOFgJAHSREC1OX+fyKmFycNmzLEWIUXGBkMwi4PII+pOIqCje0nWs3/9Ot2lbzw" crossorigin="anonymous"></script>
-<script src="/system/js/cms-editor.js?v=20261218-4"></script>

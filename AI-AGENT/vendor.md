@@ -11,14 +11,15 @@ and the widget grid in `themes/view/pages.ejs` loads Packery 3.0.0 + Draggabilly
 | JS drag | `system/view/admin/partials/cms-footer.ejs` | 3.0.0 | https://cdn.jsdelivr.net/npm/draggabilly@3.0.0/dist/draggabilly.pkgd.min.js |
 
 Every CDN tag uses a pinned version + SRI `integrity` sha384 + `crossorigin="anonymous"`.
-`system/view/admin/partials/cms-footer.ejs` also loads
-`<script src="/system/js/cms-editor.js"></script>`. `server.js` renders that partial once at
-startup and sends it as the global view variable `cmsFooter` (the markup when `login` is true,
-`''` for guests), so views such as `themes/view/posts.ejs` and `themes/view/home.ejs` simply
-print `<%- cmsFooter %>` before `</body>`; `themes/view/pages.ejs` still wraps
-`<%- include('./../../system/view/admin/partials/cms-footer') %>` in `if (login)`. The footer is an internal
-system partial (`system/view/admin/partials/`, do not edit it from a theme). CSP is disabled in
-`server.js` (`contentSecurityPolicy: false`) so external CDNs can be used freely.
+`system/view/admin/partials/cms-footer.ejs` also prints
+`<script src="/system/js/cms-editor.js?v=<n>" defer></script>`, `<link rel="stylesheet"
+href="/system/styles/drag-and-drop.css">` and `<script src="/env.js"></script>` (login-only, like
+every other tag in that partial). `server.js` renders that partial once at startup and sends it as
+the global view variable `cmsFooter` (the markup when `login` is true, `''` for guests), so views
+such as `themes/view/posts.ejs`, `themes/view/pages.ejs` and `themes/view/home.ejs` simply print
+`<%- cmsFooter %>` before `</body>` - no `if (login)` include is needed anymore. The footer is an
+internal system partial (`system/view/admin/partials/`, do not edit it from a theme). CSP is
+disabled in `server.js` (`contentSecurityPolicy: false`) so external CDNs can be used freely.
 The browser init lives in `system/public/js/cms-editor.js`: each `[data-mirrel-editor]` holder
 (rendered by `system/view/admin/partials/quill-editor.ejs` for `post.content`; unique/random `id`
 `quill-editor-<postId>-<field>-<random>`) carries the initial value of its `field` column (escaped
@@ -45,9 +46,12 @@ Packery + Draggabilly (UMD globals `Packery`, `Draggabilly`) are loaded right af
 `cms-footer.ejs` for the logged-in widget drag & drop grid in `themes/view/pages.ejs`: the
 widgets are a Bootstrap `<div class="row grid">` with `<div class="col-6 grid-item"
 data-id="...">` cards and, when logged in, a `<span class="mirrel9-drag-handle">` badge (from
-`pagesWidgets[].action` in `themes/controller/pages.controller.js`, `''` for guests); their styles
-live in `/system/styles/drag-and-drop.css` (also linked for guests; it restores the Bootstrap
-flex row over the theme `.grid { display: grid }`). `cms-editor.js` initializes Packery
+`widgets[].action`, stamped by `widgetActionHtml(id)` / `context.getWidget(...)` in
+`system/helper/editor.js`, `''` for guests) and the login-only Add Widget bar from
+`widgetAddActionHtml(category, login)` in the same helper; their styles
+live in `/system/styles/drag-and-drop.css` (printed by the same login-only `cms-footer`; it
+restores the Bootstrap flex row over the theme `.grid { display: grid }`). `cms-editor.js`
+initializes Packery
 (`itemSelector`/`columnWidth: '.grid-item'`, `gutter: 0` because a Packery gutter would not
 fit two `.col-6` items on one row) and binds each `.mirrel9-drag-handle` with Draggabilly;
 `dragItemPositioned` publishes `{ category, items: [{ id, sorting }] }` on
