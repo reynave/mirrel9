@@ -259,8 +259,9 @@ intended for controllers are `asLogin`, `asLoginWidgets`, `widgetActionHtml`,
    create rows when missing; prefer stable keys and always pass `try/catch` around manual SQL.
 5. **Do not edit `system/**` or `server.js`.** Need a system helper? Use `context.helpers`,
    `context.models`, or `context.db`.
-6. **All code and comments in English** (JSDoc, inline comments, logs). User-facing UI copy
-   and database content may stay in Indonesian when the site requires it.
+6. **All code, comments, documentation, and UI copy in English** (JSDoc, inline comments, logs,
+   view text). English is the primary language of this project: never add new Indonesian text;
+   legacy Indonesian strings are translated to English when the file is touched.
 7. **Keep the JSDoc header** (`locals` / `context` summary) updated when the contract changes.
 
 ## Related documents

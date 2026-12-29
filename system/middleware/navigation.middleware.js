@@ -19,7 +19,7 @@ async function loadNavigation(req, res, next) {
     res.locals.navigationRows = pages;
     res.locals.navigation = buildNavigation(pages);
   } catch (error) {
-    console.error('[WEB] Gagal memuat navigasi halaman:', error.code || error.message);
+    console.error('[WEB] Failed to load page navigation:', error.code || error.message);
   }
 
   next();

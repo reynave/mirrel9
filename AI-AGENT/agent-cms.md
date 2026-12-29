@@ -72,10 +72,12 @@ Existing examples in the repo: `themes/view/about.ejs` + `themes/controller/abou
     file. External CDNs are allowed (CSP is disabled in `server.js`), but pin the version + SRI like
     the examples in `themes/view/partials/head.ejs` and
     `system/view/admin/partials/cms-footer.ejs`.
-11. **All code and comments must be written in English** (JSDoc, inline comments, EJS `<%# ... %>`
-    blocks, developer-facing logs and messages). User-facing copy/content data (labels, UI text,
-    database content) may stay in Indonesian when the site requires it. This applies to every new
-    or modified file; update comments in a file you touch.
+11. **All code, comments, documentation, and UI copy must be written in English** (JSDoc, inline
+    comments, EJS `<%# ... %>` blocks, developer-facing logs and messages, labels/UI text). English
+    is the primary language of this project: never add new Indonesian copy; legacy Indonesian
+    strings in runtime copy (API messages, demo seed content) are translated to English when the
+    file is touched. This applies to every new or modified file; update comments in a file you
+    touch.
 
 ---
 
@@ -316,7 +318,7 @@ Path mapping:
    `/system/js/cms-editor.js` IS in `cmsFooter` (login-only): it is printed by
    `cms-footer.ejs` (`defer`, `?v=<n>`), NOT by `themes/view/partials/head.ejs` anymore, so
    guests receive no editor script (the preview bridge runs for the logged-in website session
-   inside the CMS `<iframe>`). The file WAJIB stays inside `system/public/js/`.
+   inside the CMS `<iframe>`). The file MUST stays inside `system/public/js/`.
    Then return
    `return asLogin(dataReturn)` from the theme controller and fetch widget rows with
    `await context.getWidget('pagesWidgets')` (or pass rows through
@@ -395,7 +397,7 @@ Path mapping:
    (optional `data-mirrel-pages-id` on the button or scope container is sent as `pagesId`;
    omitted = global widget `pagesId NULL`) using the session cookie / Bearer auth, then
    `window.location.reload()` on success so the new card renders. Endpoint contract:
-   `201 { success, message: 'Widget berhasil dibuat', data: <widget row> }`; `401` no auth,
+   `201 { success, message: 'Widget created successfully', data: <widget row> }`; `401` no auth,
    `403` other role, `422` invalid body or unknown `pagesId`. Defaults: `title` = `category`,
    `h1` = `title`, `h2`..`h6`/`img`/`href`/`content` empty, `sorting` 999, `status` 1,
    `publishedDate` now. See `system/router/api/widget.router.js`,
@@ -411,8 +413,8 @@ Path mapping:
    `data-id`) and sends `DELETE /api/v1/widgets/:id` using the session cookie; progress and
    errors show in `[data-mirrel-widget-status]` (the card/handle get `aria-busy` while the
    request runs) and the page reloads after a successful delete. Endpoint contract:
-   `200 { success, message: 'Widget berhasil dihapus', data: null }`; `401` no auth, `403`
-   other role, `404` `Widget tidak ditemukan`. Guests never see the handle (`widgets[].action`
+   `200 { success, message: 'Widget deleted successfully', data: null }`; `401` no auth, `403`
+   other role, `404` `Widget not found`. Guests never see the handle (`widgets[].action`
    is `''` without a login session) and the script itself is only served on a login session, so
    the whole delete flow is login-session only.
 
@@ -725,7 +727,7 @@ latest posts across pages, or a custom `limit`).
   `/system/styles/drag-and-drop.css` and `/system/js/cms-editor.js`. Since the `cms-footer.ejs`
   revision both are loaded ONLY from the login-only `cms-footer` markup (`cmsFooter`): their
   `<script>`/`<link>` tags are no longer in `themes/view/partials/head.ejs` (nor `/env.js`), so guest
-  pages never request them. `/system/js/cms-editor.js` WAJIB stays inside `system/public/js/`
+  pages never request them. `/system/js/cms-editor.js` MUST stays inside `system/public/js/`
   (system folder) and must not move to `public/` or `head.ejs`.
 - Static caching (`server.js`): `/system` uses `maxAge: 0`, everything else under `public/` uses
   `maxAge: '1h'`. An edited theme CSS/JS file can therefore look "unchanged" for up to an hour in the
@@ -862,11 +864,11 @@ Prerequisites: the server is running (e.g. `http://localhost:3000`) and the data
 curl -X POST http://localhost:3000/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d "{\"email\":\"admin@mirrel9.local\",\"password\":\"Admin#12345\"}"
-# response: { "success": true, "message": "Login berhasil",
+# response: { "success": true, "message": "Login successful",
 #             "data": { "token": "<TOKEN>", "tokenType": "Bearer", "user": {...} } }
 ```
 
-`"Login berhasil"` is the literal message the API returns (Indonesian for "login succeeded").
+`"Login successful"` is the literal `message` the API returns (API responses are English).
 
 ### 10.2 Create a custom page (`POST /api/v1/pages`)
 

@@ -17,7 +17,7 @@ const upload = multer({
   limits: { fileSize: MAX_FILE_SIZE, files: 1 },
   fileFilter(req, file, cb) {
     if (!/^image\/(png|jpe?g|gif|webp)$/i.test(String(file.mimetype || ''))) {
-      cb(new HttpError(400, 'Gambar harus berformat PNG, JPEG, GIF, atau WebP'));
+      cb(new HttpError(400, 'The image must be PNG, JPEG, GIF, or WebP'));
       return;
     }
     cb(null, true);
@@ -40,16 +40,16 @@ function uploadClipboardImage(req, res, next) {
     if (error instanceof HttpError) return next(error);
 
     if (error.code === 'LIMIT_FILE_SIZE') {
-      return next(new HttpError(413, `Ukuran gambar maksimal ${MAX_FILE_SIZE / (1024 * 1024)} MB`));
+      return next(new HttpError(413, `The image size must not exceed ${MAX_FILE_SIZE / (1024 * 1024)} MB`));
     }
     if (error.code === 'LIMIT_UNEXPECTED_FILE') {
-      return next(new HttpError(400, "File gambar wajib dikirim lewat field 'image'"));
+      return next(new HttpError(400, "An image file is required in the 'image' field"));
     }
     if (error.code === 'LIMIT_FILE_COUNT') {
-      return next(new HttpError(400, 'Hanya satu gambar yang boleh diunggah per request'));
+      return next(new HttpError(400, 'Only one image may be uploaded per request'));
     }
 
-    return next(new HttpError(400, error.message || 'Upload gambar gagal diproses'));
+    return next(new HttpError(400, error.message || 'The image upload could not be processed'));
   });
 }
 

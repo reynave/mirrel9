@@ -1,55 +1,55 @@
 const { body, param } = require('express-validator');
 
 /**
- * Aturan validasi untuk endpoint REST API CMS global `/api/v1/cms`.
- * Daftar alias dan nama field harus sama dengan registry di
- * `system/model/cms.model.js` (validasi per tabel tetap di model/controller).
+ * Validation rules for the global CMS REST API `/api/v1/cms`.
+ * The alias list and field names must match the registry in
+ * `system/model/cms.model.js` (per-table validation stays in the model/controller).
  */
 
 const TABLE_ALIASES = ['post', 'posts', 'widget', 'widgets', 'label', 'labels'];
 
-/** Kolom editor yang mungkin dikirim lewat body `field` (default `content`). */
+/** Editor columns that may be sent through the `field` body value (default `content`). */
 const FIELD_NAMES = ['content', 'title', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6'];
 
-/** Param :table - nama tabel atau alias jamaknya. */
+/** :table param - table name or its plural alias. */
 const tableParamRules = [
   param('table')
     .trim()
     .toLowerCase()
     .isIn(TABLE_ALIASES)
-    .withMessage(`table harus salah satu dari: ${TABLE_ALIASES.join(', ')}`),
+    .withMessage(`table must be one of: ${TABLE_ALIASES.join(', ')}`),
 ];
 
-/** Param :id - primary key record CMS. */
+/** :id param - primary key of the CMS record. */
 const idParamRules = [
   param('id')
     .isInt({ min: 1 })
-    .withMessage('ID harus bilangan bulat minimal 1')
+    .withMessage('id must be an integer of at least 1')
     .toInt(),
 ];
 
-/** Gabungan validasi param untuk GET/PUT `/:table/:id`. */
+/** Combined param validation for GET/PUT `/:table/:id`. */
 const recordParamRules = [...tableParamRules, ...idParamRules];
 
 /**
- * Body PUT: `content` wajib ada dan berupa string (string kosong diperbolehkan);
- * `field` opsional (default `content`).
+ * PUT body: `content` is required and must be a string (an empty string is allowed);
+ * `field` is optional (default `content`).
  */
 const updateRules = [
   body('content')
     .custom((value) => value !== undefined && value !== null)
-    .withMessage('content wajib dikirim')
+    .withMessage('content is required')
     .bail()
     .isString()
-    .withMessage('content harus berupa teks'),
+    .withMessage('content must be text'),
   body('field')
     .optional()
     .isString()
-    .withMessage('field harus berupa teks')
+    .withMessage('field must be text')
     .bail()
     .trim()
     .isIn(FIELD_NAMES)
-    .withMessage(`field harus salah satu dari: ${FIELD_NAMES.join(', ')}`),
+    .withMessage(`field must be one of: ${FIELD_NAMES.join(', ')}`),
 ];
 
 module.exports = {

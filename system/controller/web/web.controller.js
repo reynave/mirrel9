@@ -64,7 +64,7 @@ async function findPublicPage(identifier) {
     : null;
 
   if (!page || page.status === 0 || page.presence !== 1) {
-    throw new HttpError(404, 'Halaman tidak ditemukan');
+    throw new HttpError(404, 'Page not found');
   }
 
   return page;
@@ -223,8 +223,8 @@ const landing = asyncHandler(async (req, res) => {
       return renderPage(req, res, landingPage);
     }
   } catch (error) {
-    databaseError = 'Data halaman belum dapat dimuat. Pastikan MySQL berjalan, lalu jalankan "npm run db:setup".';
-    console.error('[WEB] Gagal memuat landing page (pages.landingPage = 1):', error.code || error.message);
+    databaseError = 'Page data cannot be loaded yet. Make sure MySQL is running, then run "npm run db:setup".';
+    console.error('[WEB] Failed to load the landing page (pages.landingPage = 1):', error.code || error.message);
   }
 
   let posts = [];
@@ -234,13 +234,13 @@ const landing = asyncHandler(async (req, res) => {
       const { rows } = await postModel.findAll({ limit: 3, offset: 0, status: 1 });
       posts = rows;
     } catch (error) {
-      databaseError = 'Data post belum dapat dimuat. Pastikan MySQL berjalan, lalu jalankan "npm run db:setup".';
-      console.error('[WEB] Gagal memuat post untuk halaman home:', error.code || error.message);
+      databaseError = 'Post data cannot be loaded yet. Make sure MySQL is running, then run "npm run db:setup".';
+      console.error('[WEB] Failed to load posts for the home page:', error.code || error.message);
     }
   }
 
   const locals = {
-    title: 'Selamat Datang',
+    title: 'Welcome',
     databaseError,
     navigation: navigationLocal(res),
     posts,
@@ -326,7 +326,7 @@ const postDetail = asyncHandler(async (req, res) => {
   const post = await postModel.findBySlug(req.params.slug);
 
   if (!post || post.status !== 1) {
-    throw new HttpError(404, 'Post tidak ditemukan');
+    throw new HttpError(404, 'Post not found');
   }
 
   const page = post.pagesId ? await pageModel.findById(post.pagesId) : null;
@@ -353,7 +353,7 @@ const postDetailByPage = asyncHandler(async (req, res) => {
   const post = await postModel.findBySlug(req.params.postSlug, { pagesId: page.id });
 
   if (!post || post.status !== 1) {
-    throw new HttpError(404, 'Post tidak ditemukan');
+    throw new HttpError(404, 'Post not found');
   }
 
   const related = await findRelated(page.id, post.id);

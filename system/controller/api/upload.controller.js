@@ -96,7 +96,7 @@ function detectImageType(buffer) {
 const clipboard = asyncHandler(async (req, res) => {
   const file = req.file;
   if (!file || !file.buffer) {
-    throw new HttpError(400, "File gambar wajib dikirim lewat field 'image'");
+    throw new HttpError(400, "An image file is required in the 'image' field");
   }
 
   const tableName = normalizeTableName(req.body.tableName);
@@ -104,24 +104,24 @@ const clipboard = asyncHandler(async (req, res) => {
   const tableId = Number(req.body.tableId);
 
   if (!CLIPBOARD_TABLE_NAMES.includes(tableName)) {
-    throw new HttpError(422, `tableName harus salah satu dari: ${CLIPBOARD_TABLE_NAMES.join(', ')}`);
+    throw new HttpError(422, `tableName must be one of: ${CLIPBOARD_TABLE_NAMES.join(', ')}`);
   }
   if (tableField !== CLIPBOARD_TABLE_FIELD) {
-    throw new HttpError(422, `tableField harus '${CLIPBOARD_TABLE_FIELD}'`);
+    throw new HttpError(422, `tableField must be '${CLIPBOARD_TABLE_FIELD}'`);
   }
   if (!Number.isInteger(tableId) || tableId < 1) {
-    throw new HttpError(422, 'tableId harus bilangan bulat minimal 1');
+    throw new HttpError(422, 'tableId must be an integer of at least 1');
   }
 
   const isWidget = tableName === 'widget';
   const owner = isWidget ? await widgetModel.findById(tableId) : await postModel.findById(tableId);
   if (!owner) {
-    throw new HttpError(422, `${isWidget ? 'Widget' : 'Post'} (tableId) tidak ditemukan`);
+    throw new HttpError(422, `${isWidget ? 'Widget' : 'Post'} (tableId) not found`);
   }
 
   const image = detectImageType(file.buffer);
   if (!image) {
-    throw new HttpError(400, 'File harus berupa gambar PNG, JPEG, GIF, atau WebP yang valid');
+    throw new HttpError(400, 'File must be a valid PNG, JPEG, GIF, or WebP image');
   }
 
   const filename = `${crypto.randomUUID()}.${image.ext}`;
@@ -152,7 +152,7 @@ const clipboard = asyncHandler(async (req, res) => {
     filename,
     mime: image.mime,
     size: file.buffer.length,
-  }, 'Gambar berhasil diunggah');
+  }, 'Image uploaded successfully');
 });
 
 module.exports = { clipboard };

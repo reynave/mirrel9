@@ -10,38 +10,38 @@ function wantsJson(req) {
 }
 
 /**
- * Handler ketika tidak ada route yang cocok.
+ * Handler for requests that match no route.
  */
 function notFoundHandler(req, res) {
   if (wantsJson(req)) {
-    return fail(res, 404, `Endpoint ${req.method} ${req.originalUrl} tidak ditemukan`);
+    return fail(res, 404, `Endpoint ${req.method} ${req.originalUrl} not found`);
   }
 
   return res.status(404).render('error/404', {
-    title: 'Halaman tidak ditemukan',
+    title: 'Page not found',
     url: req.originalUrl,
   });
 }
 
 /**
- * Error handler terpusat.
- * - DB error dipetakan ke 503 / 409.
- * - Error internal tidak membocorkan stack di production.
+ * Centralized error handler.
+ * - DB errors are mapped to 503 / 409.
+ * - Internal errors never leak the stack in production.
  */
 function errorHandler(error, req, res, next) { // eslint-disable-line no-unused-vars
   let statusCode = error.statusCode || 500;
-  let message = error.message || 'Terjadi kesalahan pada server';
+  let message = error.message || 'Internal server error';
   let errors = error.errors || null;
 
   if (error.code === 'ER_DUP_ENTRY') {
     statusCode = 409;
-    message = 'Data yang dikirim sudah terdaftar (duplikat)';
+    message = 'The submitted data is already registered (duplicate)';
   } else if (DB_UNAVAILABLE_CODES.includes(error.code)) {
     statusCode = 503;
-    message = 'Koneksi database gagal. Pastikan MySQL berjalan dan jalankan "npm run db:setup".';
+    message = 'Database connection failed. Make sure MySQL is running and run "npm run db:setup".';
   } else if (error.name === 'SyntaxError' && 'body' in error) {
     statusCode = 400;
-    message = 'Body request bukan JSON yang valid';
+    message = 'The request body is not valid JSON';
   }
 
   if (statusCode >= 500) {
@@ -58,7 +58,7 @@ function errorHandler(error, req, res, next) { // eslint-disable-line no-unused-
   const view = statusCode === 404 ? 'error/404' : 'error/500';
 
   return res.status(statusCode).render(view, {
-    title: statusCode === 404 ? 'Halaman tidak ditemukan' : 'Terjadi kesalahan',
+    title: statusCode === 404 ? 'Page not found' : 'An error occurred',
     url: req.originalUrl,
     statusCode,
     message,

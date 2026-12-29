@@ -6,7 +6,7 @@
  * Quill for `content`, inline contenteditable fields, clipboard image uploads
  * and widget drag & drop ordering.
  *
- * This script is kept out of the view (not inline). It WAJIB lives inside the system
+ * This script is kept out of the view (not inline). It MUST stay inside the system
  * folder (`server/system/public/js/cms-editor.js`) and is login-only: the tag
  * <script src="/system/js/cms-editor.js?v=<n>" defer></script>
  * is printed by system/view/admin/partials/cms-footer.ejs, whose markup `server.js`

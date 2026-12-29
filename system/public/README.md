@@ -9,7 +9,7 @@ revision the `<script>`/`<link>` tags of `js/cms-editor.js` and
 `styles/drag-and-drop.css` are printed only by the login-only
 `system/view/admin/partials/cms-footer.ejs` (`res.locals.cmsFooter`, `''` for
 guests), so guest pages do not load them at all (neither `/env.js`).
-`/system/js/cms-editor.js` WAJIB stays inside this system folder and is loaded
+`/system/js/cms-editor.js` MUST stays inside this system folder and is loaded
 only for a logged-in session - do not move it to `public/` or to
 `themes/view/partials/head.ejs`. `server.js` serves this folder with `maxAge: 0`
 so changes are picked up after revalidation.

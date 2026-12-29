@@ -13,30 +13,30 @@ function extractToken(req) {
 }
 
 /**
- * Mengubah token menjadi payload. Error JWT dipetakan ke HttpError 401.
+ * Turns a token into its payload. JWT errors are mapped to HttpError 401.
  */
 function decodeToken(token) {
   try {
     return verifyToken(token);
   } catch (error) {
     const message = error.name === 'TokenExpiredError'
-      ? 'Token sudah kedaluwarsa, silakan login ulang'
-      : 'Token tidak valid';
+      ? 'Token has expired, please log in again'
+      : 'Invalid token';
     throw new HttpError(401, message);
   }
 }
 
 /**
- * Middleware wajib login (Bearer token).
+ * Login-required middleware (Bearer token).
  */
 async function authenticate(req, res, next) {
   try {
     const token = extractToken(req);
-    if (!token) throw new HttpError(401, 'Token akses tidak ditemukan');
+    if (!token) throw new HttpError(401, 'Access token not found');
 
     const payload = decodeToken(token);
     const user = await userModel.findById(payload.sub);
-    if (!user) throw new HttpError(401, 'User pemilik token tidak ditemukan');
+    if (!user) throw new HttpError(401, 'The user that owns the token was not found');
 
     req.user = user;
     return next();
@@ -46,8 +46,9 @@ async function authenticate(req, res, next) {
 }
 
 /**
- * Middleware opsional: jika token valid, req.user diisi; jika tidak, lanjut sebagai guest.
- * Dipakai endpoint publik yang perilakunya berbeda untuk user login.
+ * Optional middleware: when the token is valid `req.user` is filled; otherwise
+ * the request continues as a guest. Used by public endpoints whose behaviour
+ * differs for a logged-in user.
  */
 async function optionalAuthenticate(req, res, next) {
   const token = extractToken(req);
@@ -58,17 +59,18 @@ async function optionalAuthenticate(req, res, next) {
     const user = await userModel.findById(payload.sub);
     if (user) req.user = user;
   } catch (error) {
-    // Token salah/kedaluwarsa di endpoint publik cukup diabaikan.
+    // A wrong/expired token on a public endpoint is simply ignored.
   }
 
   return next();
 }
 
 /**
- * Middleware wajib login untuk endpoint yang dipakai halaman web sekaligus
- * klien REST API: memakai Bearer token bila ada, atau session cookie
- * (`req.session.user` hasil POST /login) bila tidak ada header Authorization.
- * Role user dibaca ulang dari database agar perubahan role langsung berlaku.
+ * Login-required middleware for endpoints used by website pages and REST API
+ * clients: uses the Bearer token when present, otherwise the session cookie
+ * (`req.session.user` stored by the login bridge) when there is no
+ * Authorization header. The user role is re-read from the database so role
+ * changes take effect immediately.
  */
 async function authenticateSessionOrToken(req, res, next) {
   if (extractToken(req)) return authenticate(req, res, next);
@@ -76,11 +78,11 @@ async function authenticateSessionOrToken(req, res, next) {
   try {
     const sessionUser = req.session && req.session.user;
     if (!sessionUser || !sessionUser.id) {
-      throw new HttpError(401, 'Silakan login terlebih dahulu');
+      throw new HttpError(401, 'Please log in first');
     }
 
     const user = await userModel.findById(sessionUser.id);
-    if (!user) throw new HttpError(401, 'User pada session tidak ditemukan');
+    if (!user) throw new HttpError(401, 'The user in the session was not found');
 
     req.user = user;
     return next();
@@ -90,17 +92,17 @@ async function authenticateSessionOrToken(req, res, next) {
 }
 
 /**
- * Middleware pembatas role.
+ * Role restriction middleware.
  *
- * @param {...string} roles - role yang diizinkan, mis. authorize('admin', 'editor')
+ * @param {...string} roles - allowed roles, e.g. authorize('admin', 'editor')
  */
 function authorize(...roles) {
   const allowed = roles.flat().filter((role) => ALLOWED_ROLES.includes(role));
 
   return function authorizeRole(req, res, next) {
-    if (!req.user) return next(new HttpError(401, 'Autentikasi diperlukan'));
+    if (!req.user) return next(new HttpError(401, 'Authentication required'));
     if (!allowed.length || allowed.includes(req.user.role)) return next();
-    return next(new HttpError(403, 'Role Anda tidak memiliki akses untuk aksi ini'));
+    return next(new HttpError(403, 'Your role is not allowed to perform this action'));
   };
 }
 

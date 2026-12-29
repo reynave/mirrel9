@@ -42,7 +42,7 @@ Success response (`201 Created`, standard `{ success, message, data }` envelope)
 ```json
 {
   "success": true,
-  "message": "Gambar berhasil diunggah",
+  "message": "Image uploaded successfully",
   "data": {
     "id": 24,
     "url": "/upload/clipboard/3f0c2c9e-6d0e-4a6e-9f7d-5a0f2e1b8c44.png",
@@ -53,9 +53,8 @@ Success response (`201 Created`, standard `{ success, message, data }` envelope)
 }
 ```
 
-`id` is the new `clipboard` row id (not the post id). "Gambar berhasil diunggah"
-is Indonesian for "image uploaded successfully" (the API keeps its Indonesian
-user-facing messages).
+`id` is the new `clipboard` row id (not the post id). API messages are English
+(`"Image uploaded successfully"`).
 
 Error responses use the standard error envelope:
 
@@ -65,7 +64,7 @@ Error responses use the standard error envelope:
 | `401` | No session cookie and no Bearer token |
 | `403` | Authenticated user role is not `admin` or `editor` (e.g. `user`) |
 | `413` | File is larger than 5 MB |
-| `422` | Missing/invalid `tableName` (must be `post`/`posts` or `widget`/`widgets`), `tableField` (only `content`), or `tableId` (integer >= 1), or `tableId` does not match an existing `post`/`widget` row (`Post (tableId) tidak ditemukan` / `Widget (tableId) tidak ditemukan`) |
+| `422` | Missing/invalid `tableName` (must be `post`/`posts` or `widget`/`widgets`), `tableField` (only `content`), or `tableId` (integer >= 1), or `tableId` does not match an existing `post`/`widget` row (`Post (tableId) not found` / `Widget (tableId) not found`) |
 
 Example (PowerShell - use `curl.exe`, not the `curl` alias):
 

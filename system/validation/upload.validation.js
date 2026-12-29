@@ -19,22 +19,22 @@ const TABLE_FIELDS = ['content'];
 
 const clipboardRules = [
   body('tableName')
-    .exists({ values: 'falsy' }).withMessage('tableName wajib dikirim')
+    .exists({ values: 'falsy' }).withMessage('tableName is required')
     .bail()
     .trim()
     .toLowerCase()
     .isIn(TABLE_NAMES)
-    .withMessage(`tableName harus salah satu dari: ${TABLE_NAMES.join(', ')}`),
+    .withMessage(`tableName must be one of: ${TABLE_NAMES.join(', ')}`),
   body('tableField')
     .optional({ values: 'falsy' })
     .trim()
     .isIn(TABLE_FIELDS)
-    .withMessage(`tableField harus salah satu dari: ${TABLE_FIELDS.join(', ')}`),
+    .withMessage(`tableField must be one of: ${TABLE_FIELDS.join(', ')}`),
   body('tableId')
-    .exists({ values: 'falsy' }).withMessage('tableId wajib dikirim')
+    .exists({ values: 'falsy' }).withMessage('tableId is required')
     .bail()
     .isInt({ min: 1 })
-    .withMessage('tableId harus bilangan bulat minimal 1')
+    .withMessage('tableId must be an integer of at least 1')
     .toInt(),
 ];
 

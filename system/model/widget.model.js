@@ -18,7 +18,7 @@ const COLUMNS = [
   'inputDate', 'updateDate', 'inputBy', 'updateBy',
 ];
 
-/** Nama kolom camelCase wajib dibungkus backtick di MySQL. */
+/** camelCase column names must be wrapped in backticks in MySQL. */
 const quote = (column) => `\`${column}\``;
 
 const SELECT_FIELDS = COLUMNS.map((column) => `w.${quote(column)}`).join(',\n  ');

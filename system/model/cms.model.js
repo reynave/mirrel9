@@ -45,7 +45,7 @@ TABLES.forEach((config) => {
   config.aliases.forEach((alias) => ALIASES.set(alias, config));
 });
 
-/** Nama kolom camelCase wajib dibungkus backtick di MySQL. */
+/** camelCase column names must be wrapped in backticks in MySQL. */
 const quote = (column) => `\`${column}\``;
 
 /**

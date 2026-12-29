@@ -5,9 +5,9 @@ const { destroySession } = require('../../middleware/session.middleware');
 /**
  * GET /login
  *
- * Login website satu pintu di CMS Angular: route ini hanya mengalihkan ke
- * `<CMS_URL>/login`. Setelah login, CMS menyimpan session website lewat
- * `POST /api/v1/auth/session` (Bearer JWT), jadi tidak ada form login EJS.
+ * Website login lives only in the Angular CMS: this route simply redirects to
+ * `<CMS_URL>/login`. After logging in, the CMS stores the website session via
+ * `POST /api/v1/auth/session` (Bearer JWT), so there is no EJS login form.
  *
  * @type {import('express').RequestHandler}
  */
@@ -18,8 +18,8 @@ function redirectToLogin(req, res) {
 /**
  * POST /logout
  *
- * Hapus session website (cookie `mirrel9.sid`) lalu lanjutkan ke layar logout
- * CMS Angular supaya JWT di browser juga ikut dihapus.
+ * Destroys the website session (cookie `mirrel9.sid`) and then continues to the
+ * Angular CMS logout screen so the JWT in the browser is removed as well.
  */
 const logout = asyncHandler(async (req, res) => {
   await destroySession(req, res);

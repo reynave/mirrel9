@@ -8,11 +8,11 @@ const { created, success } = require('../../helper/response');
 const TEXT_MAX = 250;
 const SORTING_MAX = 32767;
 
-/** Kolom teks panjang (mediumtext) yang dibersihkan dari HTML. */
+/** Long text columns (mediumtext) that are stripped from HTML. */
 const LONG_TEXT_FIELDS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'img'];
 
 /**
- * Menormalkan flag angka 0/1 dari body request.
+ * Normalize a 0/1 flag from the request body.
  *
  * @param {unknown} value
  * @param {string} field
@@ -24,14 +24,14 @@ function normalizeFlag(value, field, fallback) {
 
   const flag = Number(value);
   if (flag !== 0 && flag !== 1) {
-    throw new HttpError(422, `${field} harus 0 atau 1`);
+    throw new HttpError(422, `${field} must be 0 or 1`);
   }
 
   return flag;
 }
 
 /**
- * Menormalkan angka bulat dengan batas bawah/atas.
+ * Normalize an integer with lower/upper bounds.
  *
  * @param {unknown} value
  * @param {string} field
@@ -46,14 +46,14 @@ function normalizeInteger(value, field, options) {
   const max = options.max ?? Number.MAX_SAFE_INTEGER;
 
   if (!Number.isInteger(number) || number < min || number > max) {
-    throw new HttpError(422, `${field} harus angka ${min}-${max}`);
+    throw new HttpError(422, `${field} must be a number between ${min} and ${max}`);
   }
 
   return number;
 }
 
 /**
- * Membersihkan teks pendek (varchar 250) dan membatasi panjangnya.
+ * Clean short text (varchar 250) and enforce its maximum length.
  *
  * @param {unknown} value
  * @param {string} field
@@ -64,17 +64,17 @@ function normalizeText(value, field, maxLength = TEXT_MAX) {
   const text = cleanText(value);
 
   if (text.length > maxLength) {
-    throw new HttpError(422, `${field} maksimal ${maxLength} karakter`);
+    throw new HttpError(422, `${field} must be at most ${maxLength} characters`);
   }
 
   return text;
 }
 
 /**
- * Mengubah nilai tanggal menjadi format MySQL DATETIME (YYYY-MM-DD HH:MM:SS).
- * Komponen tanggal/jam lokal dipakai (bukan `toISOString()` yang menggeser ke UTC)
- * supaya nilai DATETIME yang dikirim CMS tersimpan apa adanya, sama seperti
- * `formatDateTime()` di post.controller.js.
+ * Convert a date value into the MySQL DATETIME format (YYYY-MM-DD HH:MM:SS).
+ * Local date/time components are used (not `toISOString()`, which shifts to UTC)
+ * so the DATETIME value sent by the CMS is stored as-is, exactly like
+ * `formatDateTime()` in post.controller.js.
  *
  * @param {unknown} value
  * @returns {string}
@@ -83,7 +83,7 @@ function formatDateTime(value) {
   const date = value instanceof Date ? value : new Date(String(value).replace(' ', 'T'));
 
   if (Number.isNaN(date.getTime())) {
-    throw new HttpError(422, 'publishedDate harus tanggal yang valid');
+    throw new HttpError(422, 'publishedDate must be a valid date');
   }
 
   const pad = (part) => String(part).padStart(2, '0');
@@ -93,7 +93,7 @@ function formatDateTime(value) {
 }
 
 /**
- * Memastikan halaman tujuan widget ada bila `pagesId` diisi.
+ * Make sure the target page of the widget exists when `pagesId` is filled in.
  *
  * @param {number} pagesId
  * @returns {Promise<void>}
@@ -103,21 +103,21 @@ async function assertPageExists(pagesId) {
 
   const page = await pageModel.findById(pagesId);
   if (!page) {
-    throw new HttpError(422, 'Halaman (pagesId) tidak ditemukan');
+    throw new HttpError(422, 'Page (pagesId) not found');
   }
 }
 
 /**
  * POST /api/v1/widgets
- * Membuat widget baru (butuh role admin/editor lewat session /login atau Bearer token).
+ * Creates a new widget (needs the admin/editor role through the /login session or a Bearer token).
  * Body: `{ category, pagesId?, title?, h1?..h6?, img?, href?, content?, publishedDate?, sorting?, status? }`.
- * `pagesId` kosong berarti widget global (`NULL`); `title` default ke `category`,
- * `h1` default ke `title`, `sorting` default 999, `status` default 1.
+ * An empty `pagesId` means a global widget (`NULL`); `title` defaults to `category`,
+ * `h1` defaults to `title`, `sorting` defaults to 999, `status` defaults to 1.
  */
 const create = asyncHandler(async (req, res) => {
   const category = normalizeText(req.body.category, 'category');
   if (!category) {
-    throw new HttpError(422, 'Kategori widget wajib diisi');
+    throw new HttpError(422, 'Widget category is required');
   }
 
   const pagesId = normalizeInteger(req.body.pagesId, 'pagesId', {
@@ -145,7 +145,7 @@ const create = asyncHandler(async (req, res) => {
     updateBy: req.user.id,
   };
 
-  // h1..h6 dan img adalah kolom NOT NULL tanpa default; h1 default ke title.
+  // h1..h6 and img are NOT NULL columns without a default; h1 defaults to title.
   LONG_TEXT_FIELDS.forEach((field) => {
     if (req.body[field] === undefined) {
       data[field] = field === 'h1' ? title : '';
@@ -156,24 +156,24 @@ const create = asyncHandler(async (req, res) => {
 
   const widget = await widgetModel.create(data);
 
-  return created(res, widget, 'Widget berhasil dibuat');
+  return created(res, widget, 'Widget created successfully');
 });
 
 /**
  * PUT /api/v1/widgets/sorting
- * Menyimpan urutan widget hasil drag & drop ke kolom `sorting`.
- * Body: `{ category, items: [{ id, sorting }] }`; update dibatasi ke baris
- * dengan `category` tersebut (`WHERE category = ? AND id IN (...)`).
+ * Saves the widget order produced by drag & drop into the `sorting` column.
+ * Body: `{ category, items: [{ id, sorting }] }`; updates are limited to rows
+ * with that `category` (`WHERE category = ? AND id IN (...)`).
  */
 const updateSorting = asyncHandler(async (req, res) => {
   const category = normalizeText(req.body.category, 'category');
   if (!category) {
-    throw new HttpError(422, 'Kategori widget wajib diisi');
+    throw new HttpError(422, 'Widget category is required');
   }
 
   const sourceItems = Array.isArray(req.body.items) ? req.body.items : [];
   if (!sourceItems.length) {
-    throw new HttpError(422, 'items wajib berupa array minimal 1 widget');
+    throw new HttpError(422, 'items must be an array with at least 1 widget');
   }
 
   const seenIds = new Set();
@@ -184,10 +184,10 @@ const updateSorting = asyncHandler(async (req, res) => {
       fallback: 0,
     });
     if (!id) {
-      throw new HttpError(422, `items[${index}].id wajib diisi`);
+      throw new HttpError(422, `items[${index}].id is required`);
     }
     if (seenIds.has(id)) {
-      throw new HttpError(422, `items[${index}].id duplikat`);
+      throw new HttpError(422, `items[${index}].id is a duplicate`);
     }
     seenIds.add(id);
 
@@ -203,12 +203,12 @@ const updateSorting = asyncHandler(async (req, res) => {
 
   const updated = await widgetModel.updateSortingByCategory(category, items, req.user.id);
 
-  return success(res, { category, items, updated }, 'Urutan widget berhasil disimpan');
+  return success(res, { category, items, updated }, 'Widget order saved successfully');
 });
 
 /**
- * Kumpulkan kolom yang dikirim di body PUT supaya partial update tidak menimpa
- * field yang tidak disebut client (sama dengan `collectUpdates()` di
+ * Collect the columns sent in the PUT body so a partial update never overwrites
+ * fields the client did not mention (same as `collectUpdates()` in
  * post.controller.js).
  *
  * @param {object} body
@@ -221,7 +221,7 @@ async function collectUpdates(body, existing) {
   if (body.category !== undefined) {
     const category = normalizeText(body.category, 'category');
     if (!category) {
-      throw new HttpError(422, 'Kategori widget wajib diisi');
+      throw new HttpError(422, 'Widget category is required');
     }
     updates.category = category;
   }
@@ -237,7 +237,7 @@ async function collectUpdates(body, existing) {
   if (body.pagesId !== undefined) {
     const pagesId = normalizeInteger(body.pagesId, 'pagesId', { min: 0, fallback: 0 });
     await assertPageExists(pagesId);
-    // `pagesId` 0 berarti widget global (kolom `widget.pagesId` = NULL).
+    // A `pagesId` of 0 means a global widget (`widget.pagesId` = NULL).
     updates.pagesId = pagesId || null;
   }
 
@@ -272,32 +272,32 @@ async function collectUpdates(body, existing) {
 
 /**
  * GET /api/v1/widgets/:id
- * Detail satu widget (butuh role admin/editor) untuk layar edit CMS.
+ * One widget (needs the admin/editor role) for the CMS edit screen.
  */
 const detail = asyncHandler(async (req, res) => {
   const widget = await widgetModel.findById(req.params.id);
 
   if (!widget) {
-    throw new HttpError(404, 'Widget tidak ditemukan');
+    throw new HttpError(404, 'Widget not found');
   }
 
-  return success(res, widget, 'Detail widget');
+  return success(res, widget, 'Widget detail');
 });
 
 /**
  * PUT /api/v1/widgets/:id (role admin/editor)
- * Partial update: hanya field yang ada di body yang diubah.
+ * Partial update: only the fields present in the body are changed.
  */
 const update = asyncHandler(async (req, res) => {
   const existing = await widgetModel.findById(req.params.id);
   if (!existing) {
-    throw new HttpError(404, 'Widget tidak ditemukan');
+    throw new HttpError(404, 'Widget not found');
   }
 
   const updates = await collectUpdates(req.body, existing);
 
   if (!Object.keys(updates).length) {
-    throw new HttpError(400, 'Tidak ada data yang dikirim untuk diperbarui');
+    throw new HttpError(400, 'No data was sent to update');
   }
 
   updates.updateBy = req.user.id;
@@ -305,23 +305,23 @@ const update = asyncHandler(async (req, res) => {
 
   const widget = await widgetModel.update(existing.id, updates);
 
-  return success(res, widget, 'Widget berhasil diperbarui');
+  return success(res, widget, 'Widget updated successfully');
 });
 
 /**
- * DELETE /api/v1/widgets/:id (role admin/editor, session /login atau Bearer token)
- * Menghapus satu widget; dipakai tombol `.mirrel9-delete-handle` di widget grid
- * `themes/view/pages.ejs` (hanya dirender saat login).
+ * DELETE /api/v1/widgets/:id (role admin/editor, /login session or Bearer token)
+ * Deletes one widget; used by the `.mirrel9-delete-handle` button in the
+ * `themes/view/pages.ejs` widget grid (only rendered while logged in).
  */
 const remove = asyncHandler(async (req, res) => {
   const existing = await widgetModel.findById(req.params.id);
   if (!existing) {
-    throw new HttpError(404, 'Widget tidak ditemukan');
+    throw new HttpError(404, 'Widget not found');
   }
 
   await widgetModel.remove(existing.id);
 
-  return success(res, null, 'Widget berhasil dihapus');
+  return success(res, null, 'Widget deleted successfully');
 });
 
 module.exports = { create, detail, update, remove, updateSorting };

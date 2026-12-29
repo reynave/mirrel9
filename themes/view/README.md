@@ -179,7 +179,7 @@ CSS `/system/styles/quill-editor-custom.css` (styles for the `.editor-widget` / 
 Packery 3.0.0 + Draggabilly 3.0.0 (CDN); because `cms-editor.js` is deferred it still runs after
 the classic CDN tags. `partials/head.ejs` no longer loads `cms-editor.js`, `drag-and-drop.css` or
 `/env.js` (it only keeps the Bootstrap CSS + `/assets/style.css`), so guests receive none of them.
-`/system/js/cms-editor.js` WAJIB stays inside `system/public/js/` and is loaded only when `login`
+`/system/js/cms-editor.js` MUST stays inside `system/public/js/` and is loaded only when `login`
 is true; its first part is the preview bridge for the CMS `<iframe>`.
 The widget grid CSS `/system/styles/drag-and-drop.css` (styles for the `.row.grid` /
 `.grid-item` / `.mirrel9-drag-handle` widget markup in `pages.ejs` plus `.packery-drop-placeholder`

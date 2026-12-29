@@ -2,8 +2,8 @@ const { validationResult } = require('express-validator');
 const HttpError = require('../helper/httpError');
 
 /**
- * Dipasang setelah chain express-validator.
- * Mengubah hasil validasi menjadi error 422 yang seragam.
+ * Mounted after the express-validator chain.
+ * Turns the validation result into a uniform 422 error.
  */
 module.exports = function validate(req, res, next) {
   const result = validationResult(req);
@@ -15,5 +15,5 @@ module.exports = function validate(req, res, next) {
     message: error.msg,
   }));
 
-  return next(new HttpError(422, 'Data yang dikirim tidak valid', errors));
+  return next(new HttpError(422, 'The submitted data is invalid', errors));
 };

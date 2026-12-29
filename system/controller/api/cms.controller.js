@@ -7,7 +7,7 @@ const { success } = require('../../helper/response');
 const SUPPORTED_HINT = 'posts, widgets, labels';
 
 /**
- * Ambil konfigurasi tabel dari parameter URL atau lempar 422.
+ * Read the table configuration from the URL parameter or throw 422.
  *
  * @param {*} value
  * @returns {{ key: string, table: string, label: string, aliases: string[],
@@ -16,13 +16,13 @@ const SUPPORTED_HINT = 'posts, widgets, labels';
 function requireTable(value) {
   const config = cmsModel.resolveTable(value);
   if (!config) {
-    throw new HttpError(422, `Tabel CMS '${value}' tidak didukung. Gunakan: ${SUPPORTED_HINT}`);
+    throw new HttpError(422, `CMS table '${value}' is not supported. Use: ${SUPPORTED_HINT}`);
   }
   return config;
 }
 
 /**
- * Pastikan record ada.
+ * Make sure the record exists.
  *
  * @param {{ key: string, label: string }} config
  * @param {number} id
@@ -30,39 +30,39 @@ function requireTable(value) {
  */
 async function requireRecord(config, id) {
   const record = await cmsModel.findById(config.key, id);
-  if (!record) throw new HttpError(404, `${config.label} tidak ditemukan`);
+  if (!record) throw new HttpError(404, `${config.label} not found`);
   return record;
 }
 
 /**
- * GET /api/v1/cms (role admin/editor)
- * Info tabel yang didukung editor CMS beserta alias dan kolom editornya
+ * GET /api/v1/cms (admin/editor role)
+ * CMS tables supported by the editor with their aliases and editor columns
  * (`fields`).
  */
 function tables(req, res) {
-  return success(res, cmsModel.supportedTables(), 'Daftar tabel CMS yang didukung editor');
+  return success(res, cmsModel.supportedTables(), 'CMS tables supported by the editor');
 }
 
 /**
- * GET /api/v1/cms/:table/:id (role admin/editor)
- * Ambil satu record CMS (mis. table=posts untuk tabel `post`).
+ * GET /api/v1/cms/:table/:id (admin/editor role)
+ * Read one CMS record (e.g. table=posts for the `post` table).
  */
 const detail = asyncHandler(async (req, res) => {
   const config = requireTable(req.params.table);
   const record = await requireRecord(config, req.params.id);
 
-  return success(res, record, `${config.label} ditemukan`);
+  return success(res, record, `${config.label} found`);
 });
 
 /**
- * PUT /api/v1/cms/:table/:id (role admin/editor)
+ * PUT /api/v1/cms/:table/:id (admin/editor role)
  * Body: { content: "<p>HTML...</p>", field?: "content"|"title"|"h1".."h6" }
  *
- * `field` default `content`. Hanya kolom editor yang terdaftar di
- * `cms.model` (`config.fields`) yang boleh diubah; mis. tabel `post` dan
- * `widget` menerima `content`, `title`, `h1`..`h6`, sedangkan `label` hanya
- * `content`.
- * HTML dibersihkan `cleanHtml()` sebelum disimpan, sama seperti
+ * `field` defaults to `content`. Only editor columns registered in
+ * `cms.model` (`config.fields`) may be changed; e.g. the `post` and
+ * `widget` tables accept `content`, `title`, `h1`..`h6`, while `label` only
+ * accepts `content`.
+ * HTML is cleaned by `cleanHtml()` before saving, exactly like
  * `PUT /api/v1/posts/:id`.
  */
 const updateContent = asyncHandler(async (req, res) => {
@@ -74,7 +74,7 @@ const updateContent = asyncHandler(async (req, res) => {
   if (!field) {
     throw new HttpError(
       422,
-      `Field CMS '${rawField}' tidak didukung untuk tabel ${config.table}. Gunakan: ${config.fields.join(', ')}`,
+      `CMS field '${rawField}' is not supported for table ${config.table}. Use: ${config.fields.join(', ')}`,
     );
   }
 
@@ -87,7 +87,7 @@ const updateContent = asyncHandler(async (req, res) => {
     req.user ? req.user.id : 0,
   );
 
-  return success(res, record, `${config.label} berhasil diperbarui`);
+  return success(res, record, `${config.label} updated successfully`);
 });
 
 module.exports = { tables, detail, updateContent };

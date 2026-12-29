@@ -1,5 +1,5 @@
 server/
-├── doc/                     # static documentation (*.md, *.html) - free to read/edit
+├── AI-AGENT/                # agent handbooks (agent-server.md, agent-cms.md, folder.md, vendor.md) - free to read/edit
 ├── public/                  # all public assets: css, images, uploads
 │   └── upload/clipboard/    # runtime images pasted into the Quill editor (served at /upload/clipboard; keep README.md)
 ├── system/                  # DO NOT EDIT - core application code
@@ -48,16 +48,19 @@ EDIT RULES
   `tableField = 'content'`, `tableId = post.id`, `fileName = '<uuid>.<ext>'` (stored clipboard
   image name), `presence = 1`, `inputBy`/`updateBy` = uploader user id (DDL in
   `system/database/schema.sql`, model `system/model/clipboard.model.js`).
-- All code and comments must be written in English (JSDoc, inline comments, EJS <%# ... %>
-  comments, developer-facing logs/messages). User-facing UI copy and database content may stay
-  in Indonesian when the site requires it. Update comments in any file you modify.
+- All code, comments, documentation, and UI copy must be written in English (JSDoc, inline
+  comments, EJS <%# ... %> comments, developer-facing logs/messages, API/validation messages, EJS
+  page copy). English is the primary language of this project: never add new Indonesian text.
+  Legacy Indonesian strings that still exist in runtime copy (API messages, `/install` views,
+  demo seed data) are translated to English when the file is touched. Update comments in any
+  file you modify.
 - Theme views print the internal CMS footer with the global view variable `cmsFooter`
   (`<%- cmsFooter %>` before `</body>`): it comes from `res.locals.cmsFooter` in `server.js`
   (the `system/view/admin/partials/cms-footer.ejs` markup when `login` is true, `''` for guests),
   so any view can use it without an `if (login)` wrapper (`themes/view/posts.ejs`,
   `themes/view/pages.ejs`, `themes/view/home.ejs`). The partial holds every editor tag
   (`cms-editor.js` `defer`, `drag-and-drop.css`, `/env.js`, Quill/Packery/Draggabilly CDN) and
-  is login-only; `/system/js/cms-editor.js` WAJIB stays in `system/public/js/` and is never
+  is login-only; `/system/js/cms-editor.js` MUST stays in `system/public/js/` and is never
   loaded from `themes/view/partials/head.ejs`.
   Editor widgets are rendered automatically by `asLogin(dataReturn)` for `post` rows and
   `asLoginWidgets(widgets, { login })` for `context.widgets(...)` rows: `content` uses the

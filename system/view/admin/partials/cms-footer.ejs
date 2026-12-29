@@ -12,16 +12,16 @@
   cmsFooter variable (recommended, no `if (login)` branch) or with the old
   `if (login)` include - both render this same markup.
 
-  REVISI (login-only): `cms-editor.js` is printed HERE again (NOT in
+  REVISION (login-only): `cms-editor.js` is printed HERE again (NOT in
   `themes/view/partials/head.ejs` anymore) and `/system/styles/drag-and-drop.css`
   + `/env.js` moved here too, so guests receive none of them. Rules:
-    - `/system/js/cms-editor.js` WAJIB berada di folder system
-      (`server/system/public/js/cms-editor.js`, disajikan di `/system/js/...`) dan
-      hanya dimuat/diakses saat login. Jangan pindahkan ke `public/` atau ke
-      `themes/view/partials/head.ejs` (yang dimuat semua pengunjung).
-    - Di dalam `<iframe>` CMS Angular, session website diasumsikan sudah login
-      (cookie `mirrel9.sid` di-set `POST /api/v1/auth/session`), jadi jembatan
-      preview (`mirrel9:preview-url` / `mirrel9:open-widget-request`) ikut aktif.
+    - `/system/js/cms-editor.js` MUST stay inside the system folder
+      (`server/system/public/js/cms-editor.js`, served at `/system/js/...`) and is
+      only loaded/accessed while logged in. Never move it to `public/` or into
+      `themes/view/partials/head.ejs` (which is loaded for every visitor).
+    - Inside the Angular CMS `<iframe>` the website session is assumed to be logged
+      in (cookie `mirrel9.sid` is set by `POST /api/v1/auth/session`), so the preview
+      bridge (`mirrel9:preview-url` / `mirrel9:open-widget-request`) is active too.
 
   Pinned version + SRI (external CDN is allowed; CSP is disabled in server.js).
   Loaded here, in order:

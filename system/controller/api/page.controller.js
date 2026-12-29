@@ -35,7 +35,7 @@ function normalizeFlag(value, field, fallback) {
   if (value === 1 || value === '1' || value === true || value === 'true') return 1;
   if (value === 0 || value === '0' || value === false || value === 'false') return 0;
 
-  throw new HttpError(422, `${field} harus 0 atau 1`);
+  throw new HttpError(422, `${field} must be 0 or 1`);
 }
 
 /**
@@ -53,7 +53,7 @@ function normalizeStatus(value, field, fallback) {
   const parsed = Number(value);
   if (parsed === 0 || parsed === 1 || parsed === 2) return parsed;
 
-  throw new HttpError(422, `${field} harus 0 (Disable), 1 (Visible), atau 2 (Unlisted)`);
+  throw new HttpError(422, `${field} must be 0 (Disable), 1 (Visible), or 2 (Unlisted)`);
 }
 
 /**
@@ -69,7 +69,7 @@ function normalizeInteger(value, field, { min = 0, max = 2147483647, fallback = 
 
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
-    throw new HttpError(422, `${field} harus bilangan bulat antara ${min} dan ${max}`);
+    throw new HttpError(422, `${field} must be an integer between ${min} and ${max}`);
   }
 
   return parsed;
@@ -159,18 +159,18 @@ async function assertParentValid(parentId, currentId = null) {
   if (!parentId) return;
 
   if (currentId && parentId === currentId) {
-    throw new HttpError(422, 'Halaman tidak boleh menjadi induk untuk dirinya sendiri');
+    throw new HttpError(422, 'A page cannot be its own parent');
   }
 
   const parent = await pageModel.findById(parentId);
-  if (!parent) throw new HttpError(422, 'Halaman induk (pagesId) tidak ditemukan');
+  if (!parent) throw new HttpError(422, 'Parent page (pagesId) not found');
 
   let cursor = parent;
   let depth = 0;
 
   while (cursor && cursor.pagesId && depth < MAX_TREE_DEPTH) {
     if (currentId && cursor.pagesId === currentId) {
-      throw new HttpError(422, 'Relasi induk membentuk siklus (cycle)');
+      throw new HttpError(422, 'The parent relation creates a cycle');
     }
 
     cursor = await pageModel.findById(cursor.pagesId);
@@ -325,7 +325,7 @@ const list = asyncHandler(async (req, res) => {
     search,
   });
 
-  return success(res, rows, 'Daftar halaman', buildMeta({ page, limit, total }));
+  return success(res, rows, 'Page list', buildMeta({ page, limit, total }));
 });
 
 /**
@@ -334,20 +334,20 @@ const list = asyncHandler(async (req, res) => {
 const detail = asyncHandler(async (req, res) => {
   const page = await pageModel.findById(req.params.id);
 
-  if (!page) throw new HttpError(404, 'Halaman tidak ditemukan');
+  if (!page) throw new HttpError(404, 'Page not found');
 
   // Guests must not see disabled or hidden pages. Unlisted (status = 2) pages
   // stay reachable by direct URL, they are only kept out of the lists.
   if (!req.user && (page.status === 0 || page.presence !== 1)) {
-    throw new HttpError(404, 'Halaman tidak ditemukan');
+    throw new HttpError(404, 'Page not found');
   }
 
-  return success(res, page, 'Detail halaman');
+  return success(res, page, 'Page detail');
 });
 
 /**
  * GET /api/v1/pages/:id/posts
- * Konten milik satu halaman (relasi `pages.id = post.pagesId`, 1 to many).
+ * Content owned by one page (relation `pages.id = post.pagesId`, 1 to many).
  * Public: only published posts (status = 1) of active & visible pages.
  * Logged in: every post of the page, with optional filters.
  *
@@ -356,11 +356,11 @@ const detail = asyncHandler(async (req, res) => {
 const posts = asyncHandler(async (req, res) => {
   const existing = await pageModel.findById(req.params.id);
 
-  if (!existing) throw new HttpError(404, 'Halaman tidak ditemukan');
+  if (!existing) throw new HttpError(404, 'Page not found');
 
   // Guests must not see posts of disabled or hidden pages (Unlisted is allowed).
   if (!req.user && (existing.status === 0 || existing.presence !== 1)) {
-    throw new HttpError(404, 'Halaman tidak ditemukan');
+    throw new HttpError(404, 'Page not found');
   }
 
   const { page, limit, offset } = getPagination(req.query, { defaultLimit: 10, maxLimit: 100 });
@@ -379,14 +379,14 @@ const posts = asyncHandler(async (req, res) => {
     search,
   });
 
-  return success(res, rows, 'Daftar post halaman', buildMeta({ page, limit, total }));
+  return success(res, rows, 'Page post list', buildMeta({ page, limit, total }));
 });
 
 /**
  * GET /api/v1/pages/:id/widgets
- * Widget milik satu halaman (relasi `pages.id = widget.pagesId`, 1 to many).
- * Relasinya harus sama persis, jadi widget global (`widget.pagesId IS NULL`)
- * tidak ikut di daftar ini.
+ * Widgets owned by one page (relation `pages.id = widget.pagesId`, 1 to many).
+ * The relation must match exactly, so global widgets (`widget.pagesId IS NULL`)
+ * are not part of this list.
  * Public: only active widgets (status = 1) of active & visible pages.
  * Logged in: every widget of the page, with optional filters.
  *
@@ -395,11 +395,11 @@ const posts = asyncHandler(async (req, res) => {
 const widgets = asyncHandler(async (req, res) => {
   const existing = await pageModel.findById(req.params.id);
 
-  if (!existing) throw new HttpError(404, 'Halaman tidak ditemukan');
+  if (!existing) throw new HttpError(404, 'Page not found');
 
   // Guests must not see widgets of disabled or hidden pages (Unlisted is allowed).
   if (!req.user && (existing.status === 0 || existing.presence !== 1)) {
-    throw new HttpError(404, 'Halaman tidak ditemukan');
+    throw new HttpError(404, 'Page not found');
   }
 
   const { page, limit, offset } = getPagination(req.query, { defaultLimit: 10, maxLimit: 100 });
@@ -416,7 +416,7 @@ const widgets = asyncHandler(async (req, res) => {
     search,
   });
 
-  return success(res, rows, 'Daftar widget halaman', buildMeta({ page, limit, total }));
+  return success(res, rows, 'Page widget list', buildMeta({ page, limit, total }));
 });
 
 /**
@@ -452,7 +452,7 @@ const create = asyncHandler(async (req, res) => {
     updateBy: req.user.id,
   });
 
-  return created(res, page, 'Halaman berhasil dibuat');
+  return created(res, page, 'Page created successfully');
 });
 
 /**
@@ -461,7 +461,7 @@ const create = asyncHandler(async (req, res) => {
  */
 const update = asyncHandler(async (req, res) => {
   const existing = await pageModel.findById(req.params.id);
-  if (!existing) throw new HttpError(404, 'Halaman tidak ditemukan');
+  if (!existing) throw new HttpError(404, 'Page not found');
 
   if (existing.ilock === 1) {
     // A locked page only accepts a request that unlocks it ("ilock": 0) and
@@ -473,7 +473,7 @@ const update = asyncHandler(async (req, res) => {
     if (!unlocking) {
       throw new HttpError(
         423,
-        'Halaman terkunci (ilock = 1). Kirim {"ilock": 0} untuk membuka kunci terlebih dahulu',
+        'Page is locked (ilock = 1). Send {"ilock": 0} to unlock it first',
       );
     }
   }
@@ -481,7 +481,7 @@ const update = asyncHandler(async (req, res) => {
   const updates = await collectUpdates(req.body, existing);
 
   if (!Object.keys(updates).length) {
-    throw new HttpError(400, 'Tidak ada data yang dikirim untuk diperbarui');
+    throw new HttpError(400, 'No data was sent to update');
   }
 
   updates.updateBy = req.user.id;
@@ -489,7 +489,7 @@ const update = asyncHandler(async (req, res) => {
 
   const page = await pageModel.update(existing.id, updates);
 
-  return success(res, page, 'Halaman berhasil diperbarui');
+  return success(res, page, 'Page updated successfully');
 });
 
 /**
@@ -500,27 +500,27 @@ const update = asyncHandler(async (req, res) => {
  */
 const remove = asyncHandler(async (req, res) => {
   const existing = await pageModel.findById(req.params.id);
-  if (!existing) throw new HttpError(404, 'Halaman tidak ditemukan');
+  if (!existing) throw new HttpError(404, 'Page not found');
 
   if (existing.ilock === 1) {
-    throw new HttpError(423, 'Halaman terkunci (ilock = 1) sehingga tidak dapat dihapus');
+    throw new HttpError(423, 'Page is locked (ilock = 1) and cannot be deleted');
   }
 
   if (await pageModel.hasChildren(existing.id)) {
-    throw new HttpError(409, 'Halaman masih memiliki sub-halaman, pindahkan atau hapus sub-halaman terlebih dahulu');
+    throw new HttpError(409, 'Page still has sub-pages, move or delete the sub-pages first');
   }
 
   const postTotal = await postModel.countByPage(existing.id);
   if (postTotal > 0) {
     throw new HttpError(
       409,
-      `Halaman masih memiliki ${postTotal} post (pagesId = ${existing.id}), pindahkan atau hapus post terlebih dahulu`,
+      `Page still has ${postTotal} post(s) (pagesId = ${existing.id}), move or delete the posts first`,
     );
   }
 
   await pageModel.remove(existing.id);
 
-  return success(res, null, 'Halaman berhasil dihapus');
+  return success(res, null, 'Page deleted successfully');
 });
 
 module.exports = { list, detail, posts, widgets, create, update, remove };

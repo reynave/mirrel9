@@ -67,10 +67,12 @@ install/**      fully isolated subsystem (own router, views, CSS, helpers)
   belong in `themes/controller/<view>.controller.js` (`context.db.query` / `context.models` /
   `context.label` / `context.post` / `context.widgets`), which returns plain data merged into the
   view locals.
-* **All code and comments must be written in English** (JSDoc, inline comments, EJS `<%# ... %>`
-  blocks, developer-facing logs/errors). User-facing UI copy and database content may stay in
-  Indonesian when the site requires it. Apply this to every new or modified file and update
-  comments in files you touch.
+* **All code, comments, documentation, and UI copy must be written in English** (JSDoc, inline
+  comments, EJS `<%# ... %>` blocks, developer-facing logs/errors, API/validation messages, EJS page
+  copy). English is the primary language of this project: never add new Indonesian text. Legacy
+  Indonesian strings that still exist in runtime copy (API messages, `/install` views, demo seed
+  data) are translated to English when the file is touched. Apply this to every new or modified file
+  and update comments in files you touch.
 
 ### 3.2 Handlers and errors
 
@@ -171,7 +173,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
   `cms-editor.js` or `/env.js` (that partial keeps only Bootstrap CSS + `/assets/style.css`), so
   guests receive none of them. `server.js` still lists `/system/styles/drag-and-drop.css` and
   `/system/js/cms-editor.js` in `PUBLIC_SYSTEM_ASSETS` (direct URL fetch works without login; the
-  login-only tag gates the load), and `/system/js/cms-editor.js` WAJIB stays inside
+  login-only tag gates the load), and `/system/js/cms-editor.js` MUST stays inside
   `system/public/js/`. `cms-footer.ejs` (no inline script) reaches `<body>` only when `login` is
   true: `server.js` renders the partial once at startup and sends it as `res.locals.cmsFooter`
   (the markup when `login` is true, `''` for guests), so any view prints `<%- cmsFooter %>`
@@ -213,12 +215,14 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 
 ## 4. Language and style conventions
 
-* **Code, comments, console logs, and documentation: English.** `server.js` is already fully
-  English - keep it that way.
-* **User-facing copy: Indonesian** is the current default for API messages
-  (`'Post tidak ditemukan'` - "Post not found"), EJS pages, and the installer UI. Keep new copy consistent with
-  the file you are editing; do not half-translate a single file. A full localization is a
-  separate, explicit task.
+* **Code, comments, console logs, documentation, and UI copy: English.** `server.js` is already
+  fully English - keep it that way. English is the primary language of this project.
+* **API responses are English.** Controller messages, validation errors, and middleware errors are
+  English (e.g. `'Post not found'`, `'Post title is required'`). A few non-API strings are still
+  legacy Indonesian copy (the `/install` wizard views, theme view text, demo seed data, and the
+  `[WEB]` log lines in `system/helper/theme.js`); translate the strings you touch and never add new
+  Indonesian text. Do not half-translate a single file - a full localization is an explicit task
+  (see section 3.1).
 * Formatting: 2-space indent, single quotes, semicolons, trailing commas in multi-line literals,
   `const` + arrow functions for handlers, JSDoc on exported model/helper functions.
 * Log prefixes already in use: `[APP]`, `[DB]`, `[WEB]`, `[ERROR]`, `[SETUP]`. Reuse them.
@@ -292,7 +296,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/public/styles/quill-editor-custom.css` | Styles for the internal editor widget classes: Quill widget (`.editor-widget`, `.editor-shell`, `.editor-actions`, `.editor-status`, `.editor-output` + Snow overrides from `quill-editor.ejs`) and inline contenteditable widget (`.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` from `contenteditable.ejs`). Linked by `system/view/admin/partials/cms-footer.ejs` after `quill.snow.css`; uses `var(--..., fallback)` from the theme `:root` | widget look (system asset) |
 | `system/public/styles/drag-and-drop.css` | Styles for the widget grid drag & drop markup in `themes/view/pages.ejs` (Bootstrap-style markup: `.row.grid` container, `.col-*.grid-item` cards, `.mirrel9-drag-handle` badge): flex row overriding the theme `.grid { display: grid }`, item spacing (`padding-bottom: 24px`, Packery runs with `gutter: 0`), drag handle badge, login-only `.mirrel9-delete-handle` badge (danger pill + `aria-busy` state) and the login-only `.mirrel9-edit-button` (soft primary pill, `:hover`/`:active`/`:focus-visible` states; all three actions are rendered from `widgets[].action` stamped by `widgetActionHtml`, `''` for guests), `.packery-drop-placeholder` and dragging states; plus the login-only **Add Widget** action bar from `pagesWidgetsAction`: `.mirrel9-cms-widget-actions` flex row, `.mirrel9-btn-primary` primary pill button (`:not(:disabled):hover`/`:active`, `:focus-visible`, `:disabled` + `aria-busy="true"` busy state, full width below 576px) and the `[data-mirrel-widget-status]` muted status pill (`:empty` hidden); linked from `system/view/admin/partials/cms-footer.ejs` (login-only, via `res.locals.cmsFooter`; the file is still in `PUBLIC_SYSTEM_ASSETS`, see static assets note); uses `var(--..., fallback)` from the theme `:root` | widget drag & drop look (system asset) |
 | `system/view/admin/partials/` | Internal system partials (do not edit): `quill-editor.ejs` (full-toolbar widget rendered by `asLogin` / `asLoginWidgets` for `content`), `contenteditable.ejs` (inline contenteditable widget rendered by `asLogin` / `asLoginWidgets` for `title` + `h1`..`h6`), `cms-footer.ejs` (login-only bundle: `<script src="/system/js/cms-editor.js?v=<n>" defer></script>`, `<link rel="stylesheet" href="/system/styles/drag-and-drop.css">`, `<script src="/env.js"></script>`, pinned Quill 2.0.3 CSS + JS CDN tags with SRI, widget CSS `<link href="/system/styles/quill-editor-custom.css">`; printed by `themes/view/posts.ejs`, `themes/view/pages.ejs` and `themes/view/home.ejs` with `<%- cmsFooter %>` - `res.locals.cmsFooter` is `''` for guests, and `themes/view/partials/head.ejs` no longer loads `cms-editor.js` / `drag-and-drop.css` / `/env.js`), `README.md` (folder explanation) | core maintainer only |
-| `system/public/js/cms-editor.js` | Browser init for logged-in admin/editor CMS widgets (post and widget rows): initialises every `[data-mirrel-editor]` holder on the page (`content`, full `TOOLBAR_FULL`, id unique/random `quill-editor-<id>-<field>-<random>` via `system/view/admin/partials/quill-editor.ejs`, rendered by `asLogin` / `asLoginWidgets`) and every `[data-mirrel-contenteditable]` inline field (`title` + `h1`..`h6`, rendered by `system/view/admin/partials/contenteditable.ejs` inside a `[data-mirrel-contenteditable-widget]` wrapper). Initial Quill HTML comes from holder textContent; `mirrel-data-json` metadata `{ id, table, field }` (`readEditorMeta()`, `field` defaults to `content`). Per-widget Save/Reset buttons (`data-quill-action`, `data-quill-status`) with legacy `#quill-save`/`#quill-load`/`#quill-reset` fallback via `/api/v1/cms/:table/:id` (`PUT` body `{ field, content }`, response read from `payload.data[field]`); inline fields show status via `[data-inline-status]` in their wrapper; Ctrl+S/Cmd+S saves the active Quill or inline editor, no inline script; clipboard image paste: a capture-phase `paste` listener on `document` (editor root only) uploads image files and pasted HTML `data:`/`blob:` images through `POST /api/v1/uploads/clipboard` (multipart fields `image`, `tableName` (editor aliases `posts` -> `post`, `widgets` -> `widget`), `tableField` (editor field, `content` for Quill), `tableId` (record id) built from `mirrel-data-json`; no manual `Content-Type` header, `isUploadingClipboard` guard) and inserts the returned relative `/upload/clipboard/<uuid>.<ext>` URL as a Quill image embed (`cleanHtml()` keeps relative image URLs, strips `data:`); toolbar image button still prompts for an `http(s)://` URL; loaded by `system/view/admin/partials/cms-footer.ejs` (`defer`, `?v=<n>`; login-only - never in `themes/view/partials/head.ejs`) and WAJIB stays inside `system/public/js/`. Also handles the login-only "Add Widget" button of `themes/view/pages.ejs` via one delegated document click listener on `[data-mirrel-action="add-widget"]`: reads `data-mirrel-widget-category` (default `pagesWidgets`) and optional `data-mirrel-pages-id`, sends `POST /api/v1/widgets` with `{ category, pagesId? }` using the session cookie, shows progress/errors in `[data-mirrel-widget-status]`, and calls `window.location.reload()` after a successful insert. Also persists widget drag & drop order for `.row.grid[data-mirrel-widget-category]`: Packery + Draggabilly on `.grid-item`/`.mirrel9-drag-handle`; on `dragItemPositioned` it sends `{ category, items: [{ id, sorting }] }` to `PUT /api/v1/widgets/sorting` (updates `widget.sorting` WHERE `category = ?`), still publishing `window.mirrelWidgetOrder` + `mirrel:widget-order-change` and showing save status/errors in `[data-mirrel-widget-status]`. Also handles the login-only `.mirrel9-delete-handle` badge of `themes/view/pages.ejs` via one delegated document click listener: `window.confirm`, reads the widget id from the closest `.grid-item` (`data-mirrel-widget-id` or `data-id`), sends `DELETE /api/v1/widgets/:id` with the session cookie, shows progress/errors in `[data-mirrel-widget-status]`, marks the item/handle `aria-busy` while running and calls `window.location.reload()` on success | editor behaviour on the posts/pages views |
+| `system/public/js/cms-editor.js` | Browser init for logged-in admin/editor CMS widgets (post and widget rows): initialises every `[data-mirrel-editor]` holder on the page (`content`, full `TOOLBAR_FULL`, id unique/random `quill-editor-<id>-<field>-<random>` via `system/view/admin/partials/quill-editor.ejs`, rendered by `asLogin` / `asLoginWidgets`) and every `[data-mirrel-contenteditable]` inline field (`title` + `h1`..`h6`, rendered by `system/view/admin/partials/contenteditable.ejs` inside a `[data-mirrel-contenteditable-widget]` wrapper). Initial Quill HTML comes from holder textContent; `mirrel-data-json` metadata `{ id, table, field }` (`readEditorMeta()`, `field` defaults to `content`). Per-widget Save/Reset buttons (`data-quill-action`, `data-quill-status`) with legacy `#quill-save`/`#quill-load`/`#quill-reset` fallback via `/api/v1/cms/:table/:id` (`PUT` body `{ field, content }`, response read from `payload.data[field]`); inline fields show status via `[data-inline-status]` in their wrapper; Ctrl+S/Cmd+S saves the active Quill or inline editor, no inline script; clipboard image paste: a capture-phase `paste` listener on `document` (editor root only) uploads image files and pasted HTML `data:`/`blob:` images through `POST /api/v1/uploads/clipboard` (multipart fields `image`, `tableName` (editor aliases `posts` -> `post`, `widgets` -> `widget`), `tableField` (editor field, `content` for Quill), `tableId` (record id) built from `mirrel-data-json`; no manual `Content-Type` header, `isUploadingClipboard` guard) and inserts the returned relative `/upload/clipboard/<uuid>.<ext>` URL as a Quill image embed (`cleanHtml()` keeps relative image URLs, strips `data:`); toolbar image button still prompts for an `http(s)://` URL; loaded by `system/view/admin/partials/cms-footer.ejs` (`defer`, `?v=<n>`; login-only - never in `themes/view/partials/head.ejs`) and MUST stays inside `system/public/js/`. Also handles the login-only "Add Widget" button of `themes/view/pages.ejs` via one delegated document click listener on `[data-mirrel-action="add-widget"]`: reads `data-mirrel-widget-category` (default `pagesWidgets`) and optional `data-mirrel-pages-id`, sends `POST /api/v1/widgets` with `{ category, pagesId? }` using the session cookie, shows progress/errors in `[data-mirrel-widget-status]`, and calls `window.location.reload()` after a successful insert. Also persists widget drag & drop order for `.row.grid[data-mirrel-widget-category]`: Packery + Draggabilly on `.grid-item`/`.mirrel9-drag-handle`; on `dragItemPositioned` it sends `{ category, items: [{ id, sorting }] }` to `PUT /api/v1/widgets/sorting` (updates `widget.sorting` WHERE `category = ?`), still publishing `window.mirrelWidgetOrder` + `mirrel:widget-order-change` and showing save status/errors in `[data-mirrel-widget-status]`. Also handles the login-only `.mirrel9-delete-handle` badge of `themes/view/pages.ejs` via one delegated document click listener: `window.confirm`, reads the widget id from the closest `.grid-item` (`data-mirrel-widget-id` or `data-id`), sends `DELETE /api/v1/widgets/:id` with the session cookie, shows progress/errors in `[data-mirrel-widget-status]`, marks the item/handle `aria-busy` while running and calls `window.location.reload()` on success | editor behaviour on the posts/pages views |
 | `system/database/schema.sql` | DDL for `users_group`, `users`, `pages`, `post`, `label`, `widget`, `clipboard` (no `articles`) | schema changes |
 | `system/database/setup.js` | `npm run db:setup` / `db:reset`: schema + demo users/pages/posts (`widget` stays empty) | seed changes |
 | `install/**` | Self-contained installation wizard (see section 11) | installer work only |
@@ -605,10 +609,10 @@ present).
 | PUT | `/posts/:id` | `admin`, `editor` | Partial update; empty body -> 400; missing `pagesId` -> 422; slug re-uniquified excluding itself |
 | DELETE | `/posts/:id` | `admin`, `editor` | 404 when missing |
 | POST | `/widgets` | `admin`, `editor` (Bearer or session) | `category` required (<= 250); optional `pagesId` (existing page or 0/null = global), `title`, `href`, `h1`-`h6`, `img`, `content`, `publishedDate`, `sorting` 0-32767, `status` 0/1; defaults `title` = `category`, `h1` = `title`, other text fields empty, `sorting` 999, `status` 1, `publishedDate` now; unknown `pagesId` -> 422 |
-| GET | `/widgets/:id` | `admin`, `editor` (Bearer or session) | Numeric `id` (`idRule`); one widget row with `pageSlug` (`null` for global widgets); missing -> 404 `Widget tidak ditemukan` (used by the CMS widget detail screen `/widgets/:id`) |
+| GET | `/widgets/:id` | `admin`, `editor` (Bearer or session) | Numeric `id` (`idRule`); one widget row with `pageSlug` (`null` for global widgets); missing -> 404 `Widget not found` (used by the CMS widget detail screen `/widgets/:id`) |
 | PUT | `/widgets/:id` | `admin`, `editor` (Bearer or session) | Partial update (only fields present in the body change); empty body -> 400; `category` (when sent) must be non-empty <= 250; unknown `pagesId` -> 422; optional `pagesId` (0 = global -> `NULL`), `title`, `href`, `h1`-`h6`, `img`, `content` (`cleanHtml`), `publishedDate`, `sorting`, `status`; missing id -> 404; also sets `updateBy`/`updateDate` |
 | PUT | `/widgets/sorting` | `admin`, `editor` (Bearer or session) | Body `{ category, items: [{ id, sorting }] }`: `category` required, `items` non-empty, `id` >= 1 unique, `sorting` 0-32767; `UPDATE widget SET sorting = CASE id ... WHERE category = ? AND id IN (...)`, also sets `updateBy`/`updateDate`; returns `{ category, items, updated }` |
-| DELETE | `/widgets/:id` | `admin`, `editor` (Bearer or session) | Numeric `id` (`idRule`); hard delete one `widget` row (used by the login-only `.mirrel9-delete-handle` in the `themes/view/pages.ejs` widget grid, `widgets[].action`); missing id -> 404 `Widget tidak ditemukan`; responds `200 { success: true, message: 'Widget berhasil dihapus', data: null }` |
+| DELETE | `/widgets/:id` | `admin`, `editor` (Bearer or session) | Numeric `id` (`idRule`); hard delete one `widget` row (used by the login-only `.mirrel9-delete-handle` in the `themes/view/pages.ejs` widget grid, `widgets[].action`); missing id -> 404 `Widget not found`; responds `200 { success: true, message: 'Widget deleted successfully', data: null }` |
 | GET | `/cms` | `admin`, `editor` (Bearer or session) | Supported CMS content tables and aliases (`post/posts`, `widget/widgets`, `label/labels`) |
 | GET | `/cms/:table/:id` | `admin`, `editor` (Bearer or session) | One record from a whitelisted CMS content table; unsupported table -> 422, missing id -> 404 |
 | PUT | `/cms/:table/:id` | `admin`, `editor` (Bearer or session) | Body `{ content, field? }` (`content` required string, empty string allowed; `field` default `content`, must be whitelisted for the table, e.g. `post`: `content`, `title`, `h1`..`h6` -> else 422); only that column is updated, sanitized with `cleanHtml()`; `post`/`widget` also update `updateBy`/`updateDate` |
@@ -702,7 +706,7 @@ Widget endpoints (`/widgets` + `/pages/:id/widgets`, table `widget`):
   ... })`), mirroring `/pages/:id/posts`: the relation comes from the path, so `?pagesId=` cannot
   widen it and global widgets (`widget.pagesId IS NULL`) never appear in that list.
 * `GET /widgets/:id` (`widgetController.detail`) returns one row (with `pageSlug`) or 404
-  `Widget tidak ditemukan`; `PUT /widgets/:id` (`widgetController.update`) is a partial update:
+  `Widget not found`; `PUT /widgets/:id` (`widgetController.update`) is a partial update:
   `collectUpdates()` maps only the fields present in the body (`category` must be non-empty,
   `pagesId` 0 becomes `NULL` after checking the page exists, `publishedDate` ignores an empty
   string, `content` goes through `cleanHtml`, `h1`-`h6`/`img` through `cleanText`), an empty body
@@ -710,8 +714,8 @@ Widget endpoints (`/widgets` + `/pages/:id/widgets`, table `widget`):
   so `sorting` is not validated as an id. These two routes exist for the CMS widget detail screen
   (`/widgets/:id`).
 * `DELETE /widgets/:id` (`widgetController.remove`) is a hard delete (`widgetModel.remove` ->
-  `DELETE FROM widget WHERE id = ?`): 404 `Widget tidak ditemukan` when missing, otherwise
-  `200 { success: true, message: 'Widget berhasil dihapus', data: null }`. It backs the
+  `DELETE FROM widget WHERE id = ?`): 404 `Widget not found` when missing, otherwise
+  `200 { success: true, message: 'Widget deleted successfully', data: null }`. It backs the
   login-only `.mirrel9-delete-handle` badge in `themes/view/pages.ejs` (`widgets[].action`
   stamped by the system helper `widgetActionRows`/`widgetActionHtml` in `system/helper/editor.js`
   via `context.getWidget(...)`, `''` for guests; click handled by `cms-editor.js`).
@@ -754,7 +758,7 @@ Upload endpoint (`/uploads`, clipboard images for the Quill editor):
   (`system/middleware/upload.middleware.js`, `memoryStorage`, MIME filter
   `image/png|jpeg|gif|webp`); `clipboardRules` (`system/validation/upload.validation.js`) +
   `validate` then return `422` for missing/invalid `tableName`/`tableField`/`tableId`, and the
-  controller returns `422` (`Post/Widget (tableId) tidak ditemukan`) when the owner row does not exist.
+  controller returns `422` (`Post/Widget (tableId) not found`) when the owner row does not exist.
   `upload.controller.js` re-checks the real file signature (magic bytes) before writing anything.
 * Nothing is written for `422`/`400`: the post check and magic-byte check run before the file is
   stored.
@@ -781,17 +785,16 @@ Upload endpoint (`/uploads`, clipboard images for the Quill editor):
   `tableField` (`content`) and `tableId` (`post.id`) from the editor `mirrel-data-json` metadata.
   Contract details: `public/upload/clipboard/README.md`.
 
-Success envelope (message examples are the Indonesian strings the API really returns):
+Success envelope:
 
 ```json
-{ "success": true, "message": "Daftar post", "data": [], "meta": { "page": 1, "limit": 10, "total": 0, "totalPages": 0, "hasPrevPage": false, "hasNextPage": false } }
+{ "success": true, "message": "Post list", "data": [], "meta": { "page": 1, "limit": 10, "total": 0, "totalPages": 0, "hasPrevPage": false, "hasNextPage": false } }
 ```
 
-Error envelope (`"Data yang dikirim tidak valid"` = "The submitted data is invalid",
-`"Judul wajib diisi"` = "Title is required"):
+Error envelope (`message` = the validation envelope, `errors[]` = one entry per invalid field):
 
 ```json
-{ "success": false, "message": "Data yang dikirim tidak valid", "errors": [{ "field": "title", "location": "body", "message": "Judul wajib diisi" }] }
+{ "success": false, "message": "The submitted data is invalid", "errors": [{ "field": "title", "location": "body", "message": "Post title is required" }] }
 ```
 
 Status codes actually produced: `200`, `201` (create/register/upload), `400`, `401`, `403`, `404`,
@@ -936,7 +939,7 @@ View rules:
   `PUBLIC_SYSTEM_ASSETS` (`/system/styles/drag-and-drop.css`, `/system/js/cms-editor.js`).
   Since the `cms-footer.ejs` revision both are loaded ONLY from the login-only `cmsFooter` markup
   (`system/view/admin/partials/cms-footer.ejs`): `themes/view/partials/head.ejs` no longer loads
-  them (nor `/env.js`), so guest pages never request them. `/system/js/cms-editor.js` WAJIB stays
+  them (nor `/env.js`), so guest pages never request them. `/system/js/cms-editor.js` MUST stays
   inside `system/public/js/`; it initialises Quill for `posts.ejs` etc. CSP is disabled in
   `server.js` (`helmet({ contentSecurityPolicy: false, frameguard: false })`, plus a
   `frame-ancestors`-only CSP header for the CMS iframe) so views can use external CDNs freely;

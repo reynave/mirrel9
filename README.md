@@ -1,250 +1,257 @@
 # CMS MIRREL 9
 
-Starter website **Express 5 + EJS + MySQL** dengan REST API dan halaman server-side rendering.
-Semua kode inti berada di folder **`system/`** dan mengikuti alur **router -> controller -> model**,
-dengan folder `system/helper` untuk fungsi bantu. Template EJS website ada di **`themes/view/`** dan
-controller tema (variable custom per view) ada di **`themes/controller/`**.
+Starter website built with **Express 5 + EJS + MySQL**, with a REST API and server-side rendered
+pages. All core code lives in the **`system/`** folder and follows the **router -> controller ->
+model** flow, with `system/helper` for helper functions. The website EJS templates live in
+**`themes/view/`** and the theme controllers (custom variables per view) live in
+**`themes/controller/`**.
 
-Aturan edit singkat: folder `system/` **jangan diubah** kecuali memang sedang mengerjakan logika
-inti; perubahan tampilan cukup di `themes/view/`, variable/query custom view di `themes/controller/`,
-styling di `public/assets/`, dan konfigurasi di `.env`.
+Short edit rule: do **not** change the `system/` folder unless you are actually working on core
+logic; presentation changes belong in `themes/view/`, custom view variables/queries in
+`themes/controller/`, styling in `public/assets/`, and configuration in `.env`.
 
-Arsitektur konten mengikuti pola WordPress sederhana:
+The content architecture follows a simple WordPress-like pattern:
 
-- `pages` = navigator/struktur menu (nama, url, tema, metadata SEO, hirarki `pagesId`).
-- `post` = konten yang menempel pada satu halaman lewat relasi **`pages.id = post.pagesId` (1 to many)**.
-- Tabel `articles` sudah **dihapus** dan tidak dipakai lagi.
+- `pages` = navigator/menu structure (name, url, theme, SEO metadata, `pagesId` hierarchy).
+- `post` = content attached to a page through the relation **`pages.id = post.pagesId` (1 to many)**.
+- The `articles` table has been **removed** and is no longer used.
 
-## Struktur folder
+Language: English is the primary language of this project. Code, comments, documentation, and UI
+copy must be written in English; see `AI-AGENT/folder.md`.
+
+## Folder structure
 
 ```
 server/
-├── server.js                 # Bootstrap Express (EJS, helmet, cors, static, router, error handler, global apiUrl)
-├── .env / .env.example       # Konfigurasi port, database, JWT, dan session
-├── doc/                      # Dokumentasi (agent-server.md, folder.md)
-├── install/                  # Wizard instalasi database; boleh dihapus setelah instalasi selesai
-│   ├── index.js              # Router /install: langkah 1-3, CSRF, sesi in-memory
+├── server.js                 # Express bootstrap (EJS, helmet, cors, static, router, error handler, global apiUrl)
+├── .env / .env.example       # Port, database, JWT, and session configuration
+├── AI-AGENT/                 # Agent handbooks (agent-server.md, agent-cms.md, folder.md, vendor.md)
+├── install/                  # Database installation wizard; may be deleted once installation is done
+│   ├── index.js              # /install router: steps 1-3, CSRF, in-memory session
 │   ├── lib/                  # database, env-file, validation, store, demo-content
 │   ├── views/                # step-database, step-admin, step-finish, locked, disabled, error
-│   └── public/install.css    # Styling wizard (mandiri, bukan public/assets/style.css)
-├── system/                   # KODE INTI (DO NOT EDIT)
+│   └── public/install.css    # Wizard styling (standalone, not public/assets/style.css)
+├── system/                   # CORE CODE (DO NOT EDIT)
 │   ├── controller/
 │   │   ├── api/              # health, auth, page, post, widget, cms, upload (JSON)
 │   │   └── web/              # page (landing `/` + detail), post (list/detail), auth (login)
 │   ├── database/
-│   │   ├── schema.sql        # DDL tabel users_group, users, pages, post, label, widget & clipboard
-│   │   └── setup.js          # Migrasi + seed data demo (npm run db:setup)
+│   │   ├── schema.sql        # DDL for users_group, users, pages, post, label, widget & clipboard
+│   │   └── setup.js          # Migration + demo seed data (npm run db:setup)
 │   ├── helper/
-│   │   ├── asyncHandler.js   # Wrapper handler async
-│   │   ├── httpError.js      # Error dengan status HTTP
-│   │   ├── response.js       # Format response { success, message, data, meta }
+│   │   ├── asyncHandler.js   # Async handler wrapper
+│   │   ├── httpError.js      # Error carrying an HTTP status
+│   │   ├── response.js       # Response format { success, message, data, meta }
 │   │   ├── jwt.js            # Sign & verify JWT
 │   │   ├── password.js       # Hash & compare password (bcryptjs)
-│   │   ├── sanitize.js       # Sanitasi HTML/teks (sanitize-html)
-│   │   ├── slug.js           # slugify + slug unik
-│   │   ├── pagination.js     # Parsing page/limit + meta
-│   │   ├── navigation.js     # Menu/breadcrumb + pageHref & postHref (URL publik)
-│   │   ├── label.js          # Ambil label tabel `label` (context.label)
-│   │   ├── post.js           # Ambil satu/banyak post (context.post, context.post.all)
-│   │   ├── widget.js         # Ambil widget per category (context.widgets)
-│   │   ├── theme.js          # Resolusi template pages.themes + pemuat theme controller
-│   │   └── format.js         # Format tanggal & potong teks untuk view
+│   │   ├── sanitize.js       # HTML/text sanitization (sanitize-html)
+│   │   ├── slug.js           # slugify + unique slug
+│   │   ├── pagination.js     # page/limit parsing + meta
+│   │   ├── navigation.js     # Menu/breadcrumb + pageHref & postHref (public URLs)
+│   │   ├── label.js          # Read `label` table rows (context.label)
+│   │   ├── post.js           # Read one/many posts (context.post, context.post.all)
+│   │   ├── widget.js         # Read widgets per category (context.widgets)
+│   │   ├── theme.js          # pages.themes template resolution + theme controller loader
+│   │   └── format.js         # Date formatting & text truncation for views
 │   ├── middleware/
 │   │   ├── auth.middleware.js    # authenticate, authenticateSessionOrToken, optionalAuthenticate, authorize(role)
-│   │   ├── session.middleware.js # loadSessionUser, requireSessionUser (login web)
-│   │   ├── navigation.middleware.js # res.locals.navigation untuk semua view web
-│   │   ├── validate.middleware.js   # Output express-validator -> error 422
-│   │   ├── upload.middleware.js     # Upload gambar clipboard (multer memoryStorage, field `image`, maks 5 MB)
-│   │   └── error.middleware.js      # Handler 404 & error terpusat
+│   │   ├── session.middleware.js # loadSessionUser, requireSessionUser (website login)
+│   │   ├── navigation.middleware.js # res.locals.navigation for every web view
+│   │   ├── validate.middleware.js   # express-validator output -> 422 error
+│   │   ├── upload.middleware.js     # Clipboard image upload (multer memoryStorage, field `image`, max 5 MB)
+│   │   └── error.middleware.js      # 404 handler & centralized error handler
 │   ├── model/
-│   │   ├── db.js             # Connection pool mysql2
-│   │   ├── user.model.js     # Query tabel users
-│   │   ├── page.model.js     # Query tabel pages (navigator + slug/url publik)
-│   │   ├── post.model.js     # Query tabel post (konten di dalam halaman + pageSlug)
-│   │   ├── label.model.js    # Query tabel label (teks/label UI)
-│   │   ├── widget.model.js   # Query tabel widget (widget global/halaman + pageSlug)
-│   │   ├── cms.model.js      # Registry tabel CMS (post/widget/label) untuk editor HTML
-│   │   └── clipboard.model.js # Query tabel clipboard (catatan upload gambar clipboard editor)
+│   │   ├── db.js             # mysql2 connection pool
+│   │   ├── user.model.js     # `users` table queries
+│   │   ├── page.model.js     # `pages` table queries (navigator + public slug/url)
+│   │   ├── post.model.js     # `post` table queries (content inside a page + pageSlug)
+│   │   ├── label.model.js    # `label` table queries (UI text/labels)
+│   │   ├── widget.model.js   # `widget` table queries (global/page widgets + pageSlug)
+│   │   ├── cms.model.js      # CMS table registry (post/widget/label) for the HTML editor
+│   │   └── clipboard.model.js # `clipboard` table queries (editor clipboard upload log)
 │   ├── router/
-│   │   ├── index.js          # Mount /api/v1 dan halaman web
-│   │   ├── api/              # index, health, auth, page, post, widget, cms, upload router
-│   │   └── web/              # index + auth.router.js (/login redirect ke CMS, /logout)
+│   │   ├── index.js          # Mounts /api/v1 and the web pages
+│   │   ├── api/              # index, health, auth, page, post, widget, cms, upload routers
+│   │   └── web/              # index + auth.router.js (/login redirect to the CMS, /logout)
 │   ├── validation/
-│   │   ├── page.validation.js  # Aturan express-validator endpoint /pages
-│   │   ├── post.validation.js  # Aturan express-validator endpoint /posts
-│   │   ├── widget.validation.js # Aturan express-validator endpoint /widgets
-│   │   ├── cms.validation.js   # Aturan express-validator endpoint /cms (editor HTML)
-│   │   └── upload.validation.js # Aturan express-validator upload clipboard (tableName/tableField/tableId)
-│   ├── public/               # Aset internal sistem (hanya login di /system; tag-nya dicetak cms-footer.ejs)
-│   │   ├── js/cms-editor.js # Jembatan preview <iframe> CMS + init admin CMS editors + drag & drop grid + Add/Delete Widget
-│   │   ├── styles/quill-editor-custom.css # CSS widget editor
-│   │   ├── styles/drag-and-drop.css   # CSS grid widget drag & drop (.row.grid/.grid-item + pill .mirrel9-drag-handle/.mirrel9-delete-handle/.mirrel9-edit-button)
-│   │   └── README.md         # Penjelasan aset internal sistem
+│   │   ├── page.validation.js  # express-validator rules for /pages
+│   │   ├── post.validation.js  # express-validator rules for /posts
+│   │   ├── widget.validation.js # express-validator rules for /widgets
+│   │   ├── cms.validation.js   # express-validator rules for /cms (HTML editor)
+│   │   └── upload.validation.js # express-validator rules for clipboard upload (tableName/tableField/tableId)
+│   ├── public/               # Internal system assets (login-only at /system; tags printed by cms-footer.ejs)
+│   │   ├── js/cms-editor.js # CMS <iframe> preview bridge + admin CMS editor init + drag & drop grid + Add/Delete Widget
+│   │   ├── styles/quill-editor-custom.css # Editor widget CSS
+│   │   ├── styles/drag-and-drop.css   # Widget grid drag & drop CSS (.row.grid/.grid-item + .mirrel9-drag-handle/.mirrel9-delete-handle/.mirrel9-edit-button pills)
+│   │   └── README.md         # Explanation of the internal system assets
 │   └── view/
-│       └── admin/partials/  # Partial internal (jangan diedit user)
-│           ├── quill-editor.ejs  # Widget Quill toolbar lengkap (post.content, dirender asLogin)
-│           ├── contenteditable.ejs # Widget inline contenteditable (title + h1..h6, dirender asLogin)
-│           ├── cms-footer.ejs  # Login-only: cms-editor.js + drag-and-drop.css + /env.js + CDN Quill/Packery/Draggabilly (server.js -> res.locals.cmsFooter)
-│           └── README.md         # Penjelasan isi folder partial internal
+│       └── admin/partials/  # Internal partials (do not edit)
+│           ├── quill-editor.ejs  # Quill widget with the full toolbar (post.content, rendered by asLogin)
+│           ├── contenteditable.ejs # Inline contenteditable widget (title + h1..h6, rendered by asLogin)
+│           ├── cms-footer.ejs  # Login-only: cms-editor.js + drag-and-drop.css + /env.js + Quill/Packery/Draggabilly CDN (server.js -> res.locals.cmsFooter)
+│           └── README.md         # Explanation of this internal partials folder
 ├── themes/
-│   ├── controller/           # Controller tema (boleh diedit): variable custom per view
-│   │   ├── home.controller.js    # Untuk themes/view/home.ejs
-│   │   ├── pages.controller.js   # Untuk themes/view/pages.ejs
-│   │   └── posts.controller.js   # Untuk themes/view/posts.ejs
-│   └── view/                 # Template EJS website (boleh diedit)
-│       ├── home.ejs          # Fallback landing page + tema contoh (pages.themes = home)
-│       ├── pages.ejs         # Template global halaman (landing page + /<slug>)
-│       ├── posts.ejs         # Template global post: daftar (/post) + detail (/post/:slug, /<pageSlug>/<postSlug>)
-│       ├── partials/         # head, navbar, footer (sengaja hanya 3)
-│       └── error/404.ejs,500.ejs # Halaman error
+│   ├── controller/           # Theme controllers (editable): custom variables per view
+│   │   ├── home.controller.js    # For themes/view/home.ejs
+│   │   ├── pages.controller.js   # For themes/view/pages.ejs
+│   │   └── posts.controller.js   # For themes/view/posts.ejs
+│   └── view/                 # Website EJS templates (editable)
+│       ├── home.ejs          # Landing page fallback + sample theme (pages.themes = home)
+│       ├── pages.ejs         # Global page template (landing page + /<slug>)
+│       ├── posts.ejs         # Global post template: list (/post) + detail (/post/:slug, /<pageSlug>/<postSlug>)
+│       ├── partials/         # head, navbar, footer (intentionally only 3)
+│       └── error/404.ejs,500.ejs # Error pages
 └── public/
     ├── assets/
-    │   └── style.css            # Styling seluruh halaman
-    ├── upload/               # File upload (contoh: photo.jpg)
-    │   └── clipboard/        # Gambar hasil paste editor Quill (runtime, di-ignore git; simpan README.md)
-    └── admin.spa/index.html  # Placeholder 0 byte (disajikan static middleware)
+    │   └── style.css            # Styling for the whole site
+    ├── upload/               # Uploaded files (example: photo.jpg)
+    │   └── clipboard/        # Images pasted into the Quill editor (runtime, git-ignored; keep README.md)
+    └── admin.spa/index.html  # 0-byte placeholder (served by the static middleware)
 ```
 
-Tag CDN Quill (CSS Snow + JS core + SRI), link CSS widget `/system/styles/quill-editor-custom.css`,
-`/system/js/cms-editor.js?v=<n>` (`defer`), link `/system/styles/drag-and-drop.css`, dan script
-`/env.js` semuanya ada di `system/view/admin/partials/cms-footer.ejs` (login-only).
-`server.js` merender partial itu sekali saat startup lalu mengirimnya lewat `res.locals.cmsFooter`
-(markup saat `login = true`, `''` untuk tamu), jadi view mana pun cukup mencetak `<%- cmsFooter %>`
-di akhir `<body>` (`themes/view/posts.ejs`, `themes/view/pages.ejs`, `themes/view/home.ejs`).
-Tamu tidak memuat aset editor apa pun: `themes/view/partials/head.ejs` sekarang hanya memuat
-Bootstrap CSS + `/assets/style.css` (tidak lagi memuat `cms-editor.js`, `drag-and-drop.css`, maupun
-`/env.js`). Aturan: `/system/js/cms-editor.js` WAJIB berada di folder system
-(`system/public/js/`, disajikan di `/system/js/...`) dan hanya dimuat/diakses saat login; jangan
-pindahkan ke `public/` atau ke `head.ejs`. File JS/CSS widget lain ada di `system/public/` dan
-disajikan oleh `server.js` di `/system/...` hanya saat session login aktif (tamu mendapat 404),
-kecuali dua file di `PUBLIC_SYSTEM_ASSETS` (`/styles/drag-and-drop.css` dan `/js/cms-editor.js`;
-URL keduanya masih bisa di-fetch langsung oleh tamu, tapi tag `<link>`/`<script>`-nya sudah
-login-only lewat `cms-footer.ejs`); lihat `system/public/README.md`. Semua partial di
-`system/view/admin/partials/` adalah file internal system (jangan diedit/dipindah oleh user);
-lihat `system/view/admin/partials/README.md` untuk penjelasannya.
+The Quill CDN tags (Snow CSS + core JS + SRI), the widget CSS link
+`/system/styles/quill-editor-custom.css`, `/system/js/cms-editor.js?v=<n>` (`defer`), the
+`/system/styles/drag-and-drop.css` link, and the `/env.js` script all live in
+`system/view/admin/partials/cms-footer.ejs` (login-only). `server.js` renders that partial once at
+startup and sends it through `res.locals.cmsFooter` (markup when `login = true`, `''` for guests),
+so any view simply prints `<%- cmsFooter %>` at the end of `<body>` (`themes/view/posts.ejs`,
+`themes/view/pages.ejs`, `themes/view/home.ejs`). Guests load no editor asset at all:
+`themes/view/partials/head.ejs` now loads only Bootstrap CSS + `/assets/style.css` (it no longer
+loads `cms-editor.js`, `drag-and-drop.css`, or `/env.js`). Rule: `/system/js/cms-editor.js` MUST
+stay inside the system folder (`system/public/js/`, served at `/system/js/...`) and is only
+loaded/accessed while logged in; never move it to `public/` or into `head.ejs`. The other widget
+JS/CSS files live in `system/public/` and are served by `server.js` at `/system/...` only while a
+login session is active (guests get 404), except for the two files in `PUBLIC_SYSTEM_ASSETS`
+(`/styles/drag-and-drop.css` and `/js/cms-editor.js`; both URLs are still directly fetchable by
+guests, but their `<link>`/`<script>` tags are login-only through `cms-footer.ejs`); see
+`system/public/README.md`. Every partial in `system/view/admin/partials/` is an internal system file
+(users must not edit or move them); see `system/view/admin/partials/README.md` for the explanation.
 
-## Persiapan
+## Setup
 
 ```bash
 cd server
 npm install
 
-# 1. Sesuaikan kredensial database pada .env (default: root tanpa password)
-# 2. Buat database + tabel + data demo
+# 1. Adjust the database credentials in .env (default: root with no password)
+# 2. Create the database + tables + demo data
 npm run db:setup
 
-# 3. Jalankan server
+# 3. Run the server
 npm run dev      # nodemon
 npm start        # production
 ```
 
-Buka `http://localhost:3000`.
+Open `http://localhost:3000`.
 
-`npm run db:setup` menjalankan `system/database/schema.sql` lalu membuat data demo **tanpa menghapus**
-data yang sudah ada: 2 user (admin/editor), 3 halaman (`beranda`, `berita`, `tentang-kami`), dan
-4 post yang menempel ke halaman tersebut. Tabel `articles` tidak dibuat lagi; tabel `widget` dibuat
-tetapi dibiarkan kosong (tanpa seed). Nama database mengikuti `DB_NAME` di `.env` (default `cms_mirrel9`).
+`npm run db:setup` runs `system/database/schema.sql` and then creates demo data **without deleting**
+existing data: 2 users (admin/editor), 3 pages (`beranda`, `berita`, `tentang-kami`), and 4 posts
+attached to those pages. The `articles` table is no longer created; the `widget` table is created
+but left empty (no seed data). The database name follows `DB_NAME` in `.env` (default
+`cms_mirrel9`).
 
-Script ini juga menyelaraskan database lama: kolom `pages.slug`, `pages.href`,
-`pages.hrefTargetBlank` dan unique index `pages.slug` ditambahkan otomatis bila belum ada, jadi
-database hasil dump MIRREL versi sebelumnya cukup dijalankan sekali `npm run db:setup`.
+The script also aligns an older database: the `pages.slug`, `pages.href`, and
+`pages.hrefTargetBlank` columns plus the `pages.slug` unique index are added automatically when
+missing, so a database dumped from an earlier MIRREL version only needs one `npm run db:setup` run.
 
-## Wizard instalasi database (`/install`)
+## Database installation wizard (`/install`)
 
-Selain CLI `npm run db:setup`, database bisa disiapkan lewat browser:
+Besides the `npm run db:setup` CLI, the database can be prepared from the browser:
 
-1. Jalankan server: `npm run dev`
-2. Buka `http://localhost:3000/install`
-3. **Langkah 1 - Koneksi database:** isi host, port, user, password, dan nama database.
-   Tombol **Uji Koneksi** hanya mengetes koneksi; tombol **Buat Database & Lanjut** akan membuat
-   database (bila belum ada) lalu menjalankan `system/database/schema.sql`.
-4. **Langkah 2 - Akun administrator:** isi nama, email, dan password admin. Centang opsi data contoh
-   untuk menambah 1 akun editor + 3 halaman + 4 post demo.
-5. **Langkah 3 - Selesai:** ringkasan instalasi. Wizard menulis `.env` (termasuk `JWT_SECRET` dan
-   `SESSION_SECRET` baru) dan penanda `install/installed.lock`.
+1. Run the server: `npm run dev`
+2. Open `http://localhost:3000/install`
+3. **Step 1 - Database connection:** fill in host, port, user, password, and database name.
+   The **Test Connection** button only tests the connection; the **Create Database & Continue**
+   button creates the database (when missing) and then runs `system/database/schema.sql`.
+4. **Step 2 - Administrator account:** fill in the admin name, email, and password. Tick the sample
+   data option to add 1 editor account + 3 pages + 4 demo posts.
+5. **Step 3 - Finish:** installation summary. The wizard writes `.env` (including a new
+   `JWT_SECRET` and `SESSION_SECRET`) and the `install/installed.lock` marker.
 
-Catatan wizard:
+Wizard notes:
 
-- Seluruh kode wizard berada di `server/install/` (router, view EJS, CSS, dan helper). Tidak ada
-  controller atau view tambahan di `system/controller/` maupun `themes/view/`; `server.js` hanya memasangnya
-  dengan `app.use('/install', require('./install'))`.
-- Jika `install/installed.lock` sudah ada, `/install` menampilkan halaman terkunci. Hapus file tersebut
-  atau buka `/install?force=1` untuk instalasi ulang (skema dijalankan ulang, data lama tidak dihapus).
-- Wizard otomatis nonaktif saat `NODE_ENV=production`. Hapus folder `install/` setelah deploy production.
-- Restart server setelah instalasi agar nilai `.env` yang baru dipakai.
+- All wizard code lives in `server/install/` (router, EJS views, CSS, and helpers). There is no
+  extra controller or view in `system/controller/` or `themes/view/`; `server.js` only mounts it
+  with `app.use('/install', require('./install'))`.
+- When `install/installed.lock` already exists, `/install` shows the locked page. Delete that file
+  or open `/install?force=1` to reinstall (the schema is re-run, existing data is kept).
+- The wizard is automatically disabled when `NODE_ENV=production`. Delete the `install/` folder
+  after a production deploy.
+- Restart the server after installation so the new `.env` values are used.
 
-Variabel `.env` yang dipakai:
+Environment variables used:
 
-| Variabel | Default | Keterangan |
+| Variable | Default | Description |
 | --- | --- | --- |
-| `PORT` | `3000` | Port HTTP server |
-| `DB_HOST` / `DB_PORT` | `127.0.0.1` / `3306` | Lokasi MySQL/MariaDB |
-| `DB_USER` / `DB_PASSWORD` | `root` / (kosong) | Kredensial database |
-| `DB_NAME` | `cms_mirrel9` | Nama database |
-| `JWT_SECRET` | - | **Wajib diganti** sebelum production (API) |
-| `JWT_EXPIRES_IN` | `7d` | Masa berlaku token JWT |
-| `SESSION_SECRET` | - | **Wajib diganti** sebelum production (session login web) |
-| `SESSION_COOKIE_NAME` | `mirrel9.sid` | Nama cookie session website |
-| `SESSION_EXPIRES_HOURS` | `168` | Umur login session website dalam **jam** (168 jam = 7 hari = `JWT_EXPIRES_IN=7d`; samakan dengan `JWT_EXPIRES_IN`) |
-| `SESSION_COOKIE_SAMESITE` | `lax` | `SameSite` cookie session login: `lax` \| `strict` \| `none`; `none` = `SameSite=None; Secure` saat HTTPS agar login jalan di `<iframe>` lintas-site (HTTP biasa otomatis fallback ke `lax`) |
-| `TRUST_PROXY` | - | Opsional, nilai `app.set('trust proxy', ...)` (mis. `1` untuk satu hop) bila di balik reverse proxy HTTPS; tanpa ini `req.secure` false dan cookie `SameSite=None; Secure` tidak dikirim |
-| `FRAME_ANCESTORS` | `*` | Origin yang boleh membingkai website (CSP `frame-ancestors`): `*`/kosong = semua origin tanpa header CSP, `none` = tidak boleh, atau daftar origin dipisah spasi |
-| `CMS_URL` | `http://localhost:4200` | Origin CMS Angular (tanpa slash akhir): tujuan redirect `GET /login`, `POST /logout`, dan `requireSessionUser`, sekaligus origin yang diizinkan memanggil REST API dengan credentials. Isi dengan origin CMS saat production |
-| `CORS_ORIGINS` | origin `CMS_URL` + `http://127.0.0.1:4200` | Daftar origin (pisah koma) yang boleh memanggil REST API dengan credentials (`Access-Control-Allow-Credentials: true`) agar cookie session website tersimpan; origin lain tetap dapat `*` tanpa credentials |
+| `PORT` | `3000` | HTTP server port |
+| `DB_HOST` / `DB_PORT` | `127.0.0.1` / `3306` | MySQL/MariaDB location |
+| `DB_USER` / `DB_PASSWORD` | `root` / (empty) | Database credentials |
+| `DB_NAME` | `cms_mirrel9` | Database name |
+| `JWT_SECRET` | - | **Must be changed** before production (API) |
+| `JWT_EXPIRES_IN` | `7d` | JWT token lifetime |
+| `SESSION_SECRET` | - | **Must be changed** before production (website login session) |
+| `SESSION_COOKIE_NAME` | `mirrel9.sid` | Name of the website session cookie |
+| `SESSION_EXPIRES_HOURS` | `168` | Website login session lifetime in **hours** (168 hours = 7 days = `JWT_EXPIRES_IN=7d`; keep it aligned with `JWT_EXPIRES_IN`) |
+| `SESSION_COOKIE_SAMESITE` | `lax` | `SameSite` of the login session cookie: `lax` \| `strict` \| `none`; `none` = `SameSite=None; Secure` over HTTPS so login works inside a cross-site `<iframe>` (plain HTTP automatically falls back to `lax`) |
+| `TRUST_PROXY` | - | Optional `app.set('trust proxy', ...)` value (e.g. `1` for one hop) behind an HTTPS reverse proxy; without it `req.secure` is false and the `SameSite=None; Secure` cookie is not sent |
+| `FRAME_ANCESTORS` | `*` | Origins allowed to frame the website (CSP `frame-ancestors`): `*`/empty = every origin with no CSP header, `none` = not allowed, or a space-separated origin list |
+| `CMS_URL` | `http://localhost:4200` | Angular CMS origin (no trailing slash): redirect target of `GET /login`, `POST /logout`, and `requireSessionUser`, and the origin allowed to call the REST API with credentials. Set it to the CMS origin in production |
+| `CORS_ORIGINS` | origin `CMS_URL` + `http://127.0.0.1:4200` | Comma-separated list of origins allowed to call the REST API with credentials (`Access-Control-Allow-Credentials: true`) so the website session cookie is stored; other origins still get `*` without credentials |
 
-Akun demo hasil `npm run db:setup`:
+Demo accounts created by `npm run db:setup`:
 
 | Role | Email | Password |
 | --- | --- | --- |
 | admin | `admin@mirrel9.local` | `Admin#12345` |
 | editor | `editor@mirrel9.local` | `Editor#12345` |
 
-## Halaman website (EJS)
+## Website pages (EJS)
 
-| URL | View | Keterangan |
+| URL | View | Description |
 | --- | --- | --- |
-| `GET /` | `themes/view/<pages.themes>.ejs`, default `themes/view/pages.ejs` | Halaman dengan `pages.landingPage = 1` beserta post miliknya via `system/controller/web/web.controller.js` (`landing` -> `renderPage`); fallback `themes/view/home.ejs` bila belum ada landing page; `?data=json` mengembalikan locals sebagai JSON |
-| `GET /:pageSlug` | `themes/view/<pages.themes>.ejs`, default `themes/view/pages.ejs` | Halaman navigator dari `pages.slug` (`/berita`, `/tentang-kami`) + post milik halaman; `?data=json` mengembalikan locals sebagai JSON |
-| `GET /:pageSlug/:postSlug` | `themes/view/posts.ejs` | Detail post di dalam halaman, mis. `/berita/panduan-cepat-rest-api-dengan-jwt`; post wajib milik halaman tersebut |
-| `GET /post` | `themes/view/posts.ejs` | Daftar semua post, pencarian (`?search=`), pagination (`?page=`) |
-| `GET /post/:slug` | `themes/view/posts.ejs` | Detail post lewat URL umum (tetap dipertahankan) |
-| `GET /p/:url` | - | Redirect `301` ke `/<slug>` (kompatibilitas kolom `pages.url` lama) |
-| `GET /artikel`, `/artikel/:slug` | - | Redirect `301` ke `/post` (kompatibilitas url lama) |
-| `GET /login` | - | Redirect `302` ke `<CMS_URL>/login` (login website satu pintu di CMS Angular; tidak ada form login EJS) |
-| `POST /logout` | - | Hapus session + cookie `mirrel9.sid`, lalu redirect `302` ke `<CMS_URL>/logout` (layar logout CMS juga menghapus JWT di browser) |
+| `GET /` | `themes/view/<pages.themes>.ejs`, default `themes/view/pages.ejs` | The page with `pages.landingPage = 1` plus its posts through `system/controller/web/web.controller.js` (`landing` -> `renderPage`); falls back to `themes/view/home.ejs` when there is no landing page yet; `?data=json` returns the locals as JSON |
+| `GET /:pageSlug` | `themes/view/<pages.themes>.ejs`, default `themes/view/pages.ejs` | Navigator page from `pages.slug` (`/berita`, `/tentang-kami`) plus the page's posts; `?data=json` returns the locals as JSON |
+| `GET /:pageSlug/:postSlug` | `themes/view/posts.ejs` | Post detail inside a page, e.g. `/berita/panduan-cepat-rest-api-dengan-jwt`; the post must belong to that page |
+| `GET /post` | `themes/view/posts.ejs` | List of all posts, search (`?search=`), pagination (`?page=`) |
+| `GET /post/:slug` | `themes/view/posts.ejs` | Post detail through the generic URL (still supported) |
+| `GET /p/:url` | - | `301` redirect to `/<slug>` (compatibility with the legacy `pages.url` column) |
+| `GET /artikel`, `/artikel/:slug` | - | `301` redirect to `/post` (legacy url compatibility) |
+| `GET /login` | - | `302` redirect to `<CMS_URL>/login` (website login lives only in the Angular CMS; there is no EJS login form) |
+| `POST /logout` | - | Destroys the session + the `mirrel9.sid` cookie, then redirects `302` to `<CMS_URL>/logout` (the CMS logout screen also removes the JWT in the browser) |
 
-Menu website dibangun dari tabel `pages` (`status = 1`, `presence = 1`) oleh
-`system/middleware/navigation.middleware.js`; halaman `landingPage = 1` dilewati karena brand sudah
-mengarah ke `/`. Middleware menyimpan baris flat di `res.locals.navigationRows` dan tree-nya di
-`res.locals.navigation`, lalu `web.controller.renderPage` mengirim `navigation` (tree) bersama
-`page`, `posts`, `breadcrumb`, `children`, dan `pagination` dalam **satu objek locals** — view
-cukup membaca locals tersebut dan tidak query/ambil data dari tempat lain. Karena middleware sudah
-mengambil barisnya, halaman `pages` tidak melakukan query `pages` kedua. Jika database belum siap,
-halaman welcome tetap tampil dan menampilkan panduan `npm run db:setup`.
+The website menu is built from the `pages` table (`status = 1`, `presence = 1`) by
+`system/middleware/navigation.middleware.js`; the `landingPage = 1` page is skipped because the
+brand already points to `/`. The middleware stores the flat rows in `res.locals.navigationRows` and
+the tree in `res.locals.navigation`, then `web.controller.renderPage` sends `navigation` (the tree)
+together with `page`, `posts`, `breadcrumb`, `children`, and `pagination` in **one locals object** -
+the view only reads those locals and never queries/fetches data from anywhere else. Because the
+middleware already fetched the rows, the `pages` view does not run a second `pages` query. When the
+database is not ready yet, the welcome page still renders and shows the `npm run db:setup` guide.
 
-Template halaman mengikuti kolom `pages.themes`: `home` memakai `themes/view/home.ejs`, nilai lain
-memakai `themes/view/<themes>.ejs`, sedangkan nilai kosong, `default`, atau tema yang filenya tidak ada
-memakai `themes/view/pages.ejs` sebagai template default halaman. Landing page `/` mengikuti aturan yang
-sama karena dirender lewat `system/controller/web/web.controller.js` (`renderPage`). Resolusi tema ada
-di `system/helper/theme.js`; nama tema dibatasi huruf/angka/`-`/`_` sehingga tidak bisa menunjuk file di
-luar folder `themes/view/`.
+The page template follows the `pages.themes` column: `home` uses `themes/view/home.ejs`, any other
+value uses `themes/view/<themes>.ejs`, while an empty value, `default`, or a theme whose file is
+missing uses `themes/view/pages.ejs` as the default page template. The landing page `/` follows the
+same rule because it is rendered through `system/controller/web/web.controller.js` (`renderPage`).
+Template resolution lives in `system/helper/theme.js`; theme names are limited to letters/digits/
+`-`/`_` so they cannot point at a file outside the `themes/view/` folder.
 
-### Theme controller (variable custom per view)
+### Theme controller (custom variables per view)
 
-Setiap view punya controller tema sendiri di `themes/controller/` yang boleh diedit user:
+Every view has its own theme controller in `themes/controller/` that users may edit:
 
-| View | Theme controller | Variable bawaan dari system |
+| View | Theme controller | Built-in variables from the system |
 | --- | --- | --- |
-| `themes/view/home.ejs` | `themes/controller/home.controller.js` | `title`, `databaseError`, `navigation`, `posts` (pada landing page juga tersedia `page`, `theme`, `breadcrumb`, `children`, `pagination`) |
+| `themes/view/home.ejs` | `themes/controller/home.controller.js` | `title`, `databaseError`, `navigation`, `posts` (on the landing page `page`, `theme`, `breadcrumb`, `children`, `pagination` are also available) |
 | `themes/view/pages.ejs` | `themes/controller/pages.controller.js` | `title`, `page`, `theme`, `databaseError`, `navigation`, `posts`, `breadcrumb`, `children`, `pagination` |
 | `themes/view/posts.ejs` | `themes/controller/posts.controller.js` | `title`, `post`, `posts`, `page`, `related`, `search`, `category`, `pagination`, `navigation`, `login` |
 
-Cara kerjanya: system menyiapkan locals bawaan -> memanggil `themes/controller/<view>.controller.js`
-sesuai nama view -> menggabungkan object yang dikembalikan controller ke locals -> render EJS
-(atau `res.json` untuk `?data=json` pada `/` dan `/<slug>`). Kalau file controller tidak ada,
-system tetap berjalan dengan locals bawaan.
+How it works: the system prepares the built-in locals -> calls
+`themes/controller/<view>.controller.js` matching the view name -> merges the object returned by
+the controller into the locals -> renders EJS (or `res.json` for `?data=json` on `/` and
+`/<slug>`). When the controller file does not exist, the system still runs with the built-in
+locals.
 
-Bentuk file controller:
+Controller file shape:
 
 ```js
 module.exports = async function pagesController(locals, context) {
@@ -258,59 +265,59 @@ module.exports = async function pagesController(locals, context) {
 };
 ```
 
-- `locals` berisi variable bawaan system yang sudah dipakai view.
-- `context` menyediakan `req`, `res`, `params`, `query`, `db` (`db.query(sql, params)`),
-  `label`, `post`, `widgets`, `models` (`label`, `page`, `post`, `user`, `widget`), dan
-  `helpers` (`format`, `sanitize`, `slug`, `pagination`, `navigation`, `label`, `post`, `widgets`).
-- Label dari tabel `label` (kolom `name` -> `content`) bisa diambil sesederhana
-  `const siteName = await context.label('site_name', 'MIRREL 9');`. Bila baris `site_name`
-  belum ada, helper otomatis meng-insert `name = 'site_name'` dengan `content = 'MIRREL 9'`;
-  bila argumen kedua kosong/tidak diisi (`context.label('site_name')`), `content` diisi
-  `'site_name'`. Baris yang sudah ada tapi `content`-nya kosong akan diisi nilai default itu
-  (isi yang sudah ada tidak ditimpa). Saat database belum siap, nilai default dikembalikan
-  tanpa insert. Untuk data lengkap gunakan `context.label.row('site_name')`
-  (`{ id, name, content, href }`) atau `context.label.all()` (`{ name: content }`).
-- Post diambil dengan `const post = await context.post('sampel_post');` -> satu object post.
-  Key diperlakukan sebagai slug URL: slug persis dicari dulu, lalu `slugify(key)` (mis.
-  `sampel_post` -> `sampel-post`). Bila belum ada, helper otomatis meng-insert post default
-  (`slug` URL tersebut, `title` = key, `h1` = title, `status` = 1, `pagesId` = 0) lalu
-  mengembalikan barisnya. Angka berarti `post.id`; opsi `{ by: 'slug' | 'category' | 'id',
-  status, pagesId }` tersedia (mode `id`/`category` hanya membaca). Default hanya post aktif
-  (`status = 1`); kirim `{ status: null }` untuk semua status. Bila database belum siap -> `null`.
-  Untuk banyak post gunakan `const daftar = await context.post.all({ limit: 6 })`
-  (array, `[]` saat database bermasalah).
-- Widget diambil dengan `const widgets = await context.widgets('categories');` -> array widget
-  aktif (`status = 1`) pada kolom `category` (`WHERE category = ?`), urut `sorting` lalu `id`.
-  Bila category non-kosong belum punya widget, helper otomatis meng-insert satu widget default
-  (`title` = category, `h1` = title, `status` = 1, `sorting` = 999) lalu mengembalikan array
-  berisi baris tersebut. Category kosong berarti semua widget aktif; opsi `{ status, pagesId }`
-  bisa dipakai (widget `pagesId IS NULL` ikut sebagai widget global). Bila database belum siap
-  -> `[]`.
-- Return object digabung ke locals (boleh menimpa nilai bawaan, mis. `title`).
-- Tema halaman baru (`pages.themes = promo`): buat `themes/view/promo.ejs` dan opsional
-  `themes/controller/promo.controller.js` dengan pola yang sama.
-- View EJS tetap tidak boleh query database; taruh query di theme controller. Controller tema
-  berjalan di server (percayai seperti kode backend lain); di luar `NODE_ENV=production` file
-  controller di-reload per request sehingga perubahan langsung terpakai.
+- `locals` holds the built-in system variables the view already uses.
+- `context` provides `req`, `res`, `params`, `query`, `db` (`db.query(sql, params)`), `label`,
+  `post`, `widgets`, `models` (`label`, `page`, `post`, `user`, `widget`), and `helpers` (`format`,
+  `sanitize`, `slug`, `pagination`, `navigation`, `label`, `post`, `widgets`).
+- A label from the `label` table (column `name` -> `content`) is as simple as
+  `const siteName = await context.label('site_name', 'MIRREL 9');`. When the `site_name` row does
+  not exist yet, the helper auto-inserts `name = 'site_name'` with `content = 'MIRREL 9'`; when the
+  second argument is empty/omitted (`context.label('site_name')`), `content` is filled with
+  `'site_name'`. An existing row whose `content` is empty is filled with that default value
+  (existing content is never overwritten). While the database is not ready, the default value is
+  returned without an insert. For the full record use `context.label.row('site_name')`
+  (`{ id, name, content, href }`) or `context.label.all()` (`{ name: content }`).
+- A post is read with `const post = await context.post('sample_post');` -> one post object. The key
+  is treated as a URL slug: the exact slug is looked up first, then `slugify(key)` (e.g.
+  `sample_post` -> `sample-post`). When missing, the helper auto-inserts a default post (that URL
+  `slug`, `title` = key, `h1` = title, `status` = 1, `pagesId` = 0) and returns the row. A number
+  means `post.id`; the options `{ by: 'slug' | 'category' | 'id', status, pagesId }` are available
+  (`id`/`category` modes are read-only). By default only active posts (`status = 1`) are returned;
+  pass `{ status: null }` for every status. When the database is not ready -> `null`. For many
+  posts use `const list = await context.post.all({ limit: 6 })` (array, `[]` when the database has
+  a problem).
+- Widgets are read with `const widgets = await context.widgets('categories');` -> array of active
+  widgets (`status = 1`) in the `category` column (`WHERE category = ?`), ordered by `sorting` then
+  `id`. When a non-empty category has no widget yet, the helper auto-inserts one default widget
+  (`title` = category, `h1` = title, `status` = 1, `sorting` = 999) and returns the array containing
+  that row. An empty category means all active widgets; the `{ status, pagesId }` options are
+  available (rows with `pagesId IS NULL` are included as global widgets). When the database is not
+  ready -> `[]`.
+- The returned object is merged into the locals (it may override built-in values such as `title`).
+- New page theme (`pages.themes = promo`): create `themes/view/promo.ejs` and optionally
+  `themes/controller/promo.controller.js` with the same pattern.
+- EJS views still must not query the database; put queries in the theme controller. Theme
+  controllers run on the server (trust them like any other backend code); outside
+  `NODE_ENV=production` the controller file is reloaded per request so changes take effect
+  immediately.
 
-Untuk melihat data mentah, tambahkan `?data=json` pada halaman mana pun (mis.
-`/?data=json`, `/berita?data=json&page=1`, `/berita/tips-menulis-konten-yang-mudah-dibaca?data=json`,
-`/post?data=json`): response berisi locals halaman sebagai JSON tanpa merender EJS — halaman
-navigator (`/`, `/<slug>`) mengirim `title`, `page`, `theme`, `databaseError`, `navigation`,
-`posts`, `breadcrumb`, `children`, `pagination`; halaman post (`/<pageSlug>/<postSlug>`,
-`/post`, `/post/:slug`) mengirim `title`, `navigation`, `post`, `posts`, `page`, `related`,
-`search`, `category`, `pagination`. Error 404/500 juga dibalas JSON bila `?data=json` dikirim
-(lihat `system/helper/request.js`).
+To inspect the raw data, append `?data=json` to any page (e.g. `/?data=json`,
+`/berita?data=json&page=1`, `/berita/tips-menulis-konten-yang-mudah-dibaca?data=json`,
+`/post?data=json`): the response contains the page locals as JSON without rendering EJS - navigator
+pages (`/`, `/<slug>`) send `title`, `page`, `theme`, `databaseError`, `navigation`, `posts`,
+`breadcrumb`, `children`, `pagination`; post pages (`/<pageSlug>/<postSlug>`, `/post`,
+`/post/:slug`) send `title`, `navigation`, `post`, `posts`, `page`, `related`, `search`, `category`,
+`pagination`. 404/500 errors are also answered as JSON when `?data=json` is sent (see
+`system/helper/request.js`).
 
-Slug yang dipakai router sehingga tidak boleh dipakai halaman: `post`, `artikel`, `p`, `login`,
-`logout`, `install`, `api`, dan `assets`. Pencocokan `pages.slug` mengikuti collation
-`utf8mb4_general_ci` (tidak case-sensitive), jadi `/tentang-kami` tetap menemukan slug
-`tentang-Kami`.
+Slugs used by the router and therefore unavailable to pages: `post`, `artikel`, `p`, `login`,
+`logout`, `install`, `api`, and `assets`. `pages.slug` matching follows the `utf8mb4_general_ci`
+collation (case-insensitive), so `/tentang-kami` still finds the slug `tentang-Kami`.
 
-## Login website (session)
+## Website login (session)
 
-Halaman website memakai **session**, bukan JWT (JWT tetap dipakai `/api/v1`). Login website
-**satu pintu di CMS Angular** (`mirrel9-cms-ng21`): tidak ada form login EJS lagi.
+Website pages use a **session**, not JWT (JWT is still used by `/api/v1`). Website login lives in
+**one place only: the Angular CMS** (`mirrel9-cms-ng21`); there is no EJS login form anymore.
 
 ```
 GET    /login                  -> system/controller/web/auth.controller.js redirectToLogin
@@ -320,272 +327,274 @@ POST   /logout                 -> destroySession (req.session.destroy + clearCoo
 POST   /api/v1/auth/session    -> authenticate (Bearer JWT) -> storeSessionUser()
                                   -> req.session.regenerate()
                                   -> req.session.user = { id, name, email, role, loginAt }
-DELETE /api/v1/auth/session    -> destroySession() (dipanggil layar logout CMS, token tidak wajib)
-requireSessionUser             -> tamu dialihkan ke <CMS_URL>/login
+DELETE /api/v1/auth/session    -> destroySession() (called by the CMS logout screen, token optional)
+requireSessionUser             -> guests are redirected to <CMS_URL>/login
 ```
 
-Alurnya: user login di layar login CMS Angular (`<CMS_URL>/login`) -> `POST /api/v1/auth/login`
-(JWT) -> CMS memanggil `POST /api/v1/auth/session` dengan Bearer token dan `withCredentials: true`
--> server menyimpan `req.session.user` + mengirim cookie `mirrel9.sid` -> halaman EJS tahu user
-sudah login. Origin CMS harus terdaftar di `CMS_URL` / `CORS_ORIGINS` supaya browser mau
-menyimpan cookie tersebut. Semua panggilan session dari CMS bersifat *best-effort*: gagal pun
-login/logout CMS tetap jalan (interceptor CMS mengecualikan `/auth/session` dari redirect 401).
-URL CMS diambil dari `system/helper/cms.js` (`getCmsUrl()`, `getCmsLoginUrl()`,
-`getCmsLogoutUrl()`); `res.locals.cmsUrl` tetap tersedia sebagai global EJS, tetapi navbar
-website tidak lagi menampilkan tautan Sign in / Sign out maupun tautan ke `<%= cmsUrl %>/home`.
+The flow: the user logs in on the Angular CMS login screen (`<CMS_URL>/login`) ->
+`POST /api/v1/auth/login` (JWT) -> the CMS calls `POST /api/v1/auth/session` with the Bearer token
+and `withCredentials: true` -> the server stores `req.session.user` + sends the `mirrel9.sid`
+cookie -> EJS pages know the user is logged in. The CMS origin must be registered in `CMS_URL` /
+`CORS_ORIGINS` so the browser is willing to store that cookie. Every session call from the CMS is
+*best-effort*: the CMS login/logout keeps working even when the call fails (the CMS interceptor
+excludes `/auth/session` from the 401 redirect). The CMS URL comes from `system/helper/cms.js`
+(`getCmsUrl()`, `getCmsLoginUrl()`, `getCmsLogoutUrl()`); `res.locals.cmsUrl` is still available as
+an EJS global, but the website navbar no longer shows Sign in / Sign out links or a link to
+`<%= cmsUrl %>/home`.
 
-Session disetel di `server.js` (`express-session`, cookie `mirrel9.sid`, `httpOnly`,
-`sameSite` dari `SESSION_COOKIE_SAMESITE` di `.env` (`lax` default / `strict` / `none`), umur
-`getSessionMaxAgeMs()` dari `.env` `SESSION_EXPIRES_HOURS` dalam jam, default 168 jam = 7 hari agar
-sama dengan `JWT_EXPIRES_IN=7d`). Opsi cookie dihitung per request oleh
-`getSessionCookieOptions(req)` di `system/middleware/session.middleware.js`:
-- `lax`/`strict`: `secure` aktif hanya saat `NODE_ENV=production`.
-- `none`: cookie menjadi `SameSite=None; Secure` saat request HTTPS (`req.secure`), sehingga login
-  ikut bekerja di dalam `<iframe>` lintas-site. Di HTTP biasa `express-session` menolak mengirim
-  cookie `Secure` (tidak ada `Set-Cookie`), jadi opsi otomatis jatuh ke `SameSite=Lax` tanpa `Secure`
-  agar login halaman normal tetap jalan; login iframe lintas-site baru aktif lewat HTTPS.
-  Bila TLS diterminasi reverse proxy, isi `TRUST_PROXY` di `.env` (mis. `1`) supaya `req.secure`
-  bernilai `true`.
-`POST /logout` memakai opsi cookie yang sama (tanpa `maxAge`) saat `clearCookie`.
-`system/middleware/session.middleware.js`
-menyalin `req.session.user` ke `res.locals.sessionUser` supaya view EJS bisa membaca data user
-tanpa mengubah controller. `partials/navbar.ejs` sengaja tidak menampilkan kontrol Sign in /
-Sign out karena login/logout sepenuhnya di CMS Angular. `server.js` juga mengisi
-`res.locals.login` (boolean: `true` bila `req.session.user` ada, `false` bila tamu), jadi semua
-view EJS bisa memakai `login` sebagai status login global (dipakai `posts.ejs` / `pages.ejs` untuk
-editor Quill). Middleware yang sama mengisi `res.locals.cmsFooter`: markup
-`system/view/admin/partials/cms-footer.ejs` saat login aktif, `''` untuk tamu, sehingga view EJS
-mana pun bisa mencetak `<%- cmsFooter %>` tanpa `if (login)`.
+The session is configured in `server.js` (`express-session`, cookie `mirrel9.sid`, `httpOnly`,
+`sameSite` from `SESSION_COOKIE_SAMESITE` in `.env` (`lax` default / `strict` / `none`), lifetime
+`getSessionMaxAgeMs()` from `.env` `SESSION_EXPIRES_HOURS` in hours, default 168 hours = 7 days so
+it matches `JWT_EXPIRES_IN=7d`). The cookie options are computed per request by
+`getSessionCookieOptions(req)` in `system/middleware/session.middleware.js`:
+- `lax`/`strict`: `secure` is only enabled when `NODE_ENV=production`.
+- `none`: the cookie becomes `SameSite=None; Secure` on HTTPS requests (`req.secure`), so login also
+  works inside a cross-site `<iframe>`. On plain HTTP `express-session` refuses to send a `Secure`
+  cookie (no `Set-Cookie`), so the option automatically falls back to `SameSite=Lax` without
+  `Secure` to keep normal page login working; cross-site iframe login only works over HTTPS. When
+  TLS is terminated by a reverse proxy, set `TRUST_PROXY` in `.env` (e.g. `1`) so `req.secure`
+  evaluates to `true`.
+`POST /logout` uses the same cookie options (without `maxAge`) for `clearCookie`.
+`system/middleware/session.middleware.js` copies `req.session.user` into `res.locals.sessionUser` so
+EJS views can read the user data without changing controllers. `partials/navbar.ejs` intentionally
+shows no Sign in / Sign out controls because login/logout live entirely in the Angular CMS.
+`server.js` also fills `res.locals.login` (boolean: `true` when `req.session.user` exists, `false`
+for guests), so every EJS view can use `login` as the global login state (`posts.ejs` /
+`pages.ejs` use it for the Quill editor). The same middleware fills `res.locals.cmsFooter`: the
+`system/view/admin/partials/cms-footer.ejs` markup while a login is active, `''` for guests, so any
+EJS view can print `<%- cmsFooter %>` without an `if (login)`.
 
-Base URL REST API global didefinisikan di `server.js`: `const apiUrl = '/api/v1'`, sama dengan prefix
-yang di-mount di `system/router/index.js` (`router.use('/api/v1', apiRouter)`). Nilainya tersedia
-sebagai `global.apiUrl` (bisa dipakai tanpa import di `server.js`, `system/**`, dan
-`themes/controller/**`), dikirim ke semua view EJS lewat `res.locals.apiUrl` (view cukup menulis
-`<%= apiUrl %>`, mis. `<%= apiUrl %>/health`), dan disajikan sebagai script browser di
-`http://localhost:3000/env.js` (route `GET /env.js` di `server.js`, isi `const apiUrl = '/api/v1';`
-+ `window.apiUrl = apiUrl;`, `Cache-Control: no-store`) yang dimuat oleh
-`system/view/admin/partials/cms-footer.ejs` (login-only, lewat global `cmsFooter`) dengan
-`<script src="/env.js"></script>`. Script browser bisa memakai
-`apiUrl` atau `window.apiUrl`, mis. `fetch(`${window.apiUrl}/health`)`. Ubah `const apiUrl` di
-`server.js` bila REST API berada di origin lain, mis. `http://localhost:3000/api/v1`; isi `/env.js`
-ikut berubah otomatis.
+The global REST API base URL is defined in `server.js`: `const apiUrl = '/api/v1'`, the same prefix
+mounted in `system/router/index.js` (`router.use('/api/v1', apiRouter)`). The value is available as
+`global.apiUrl` (usable without an import in `server.js`, `system/**`, and `themes/controller/**`),
+is sent to every EJS view through `res.locals.apiUrl` (views just write `<%= apiUrl %>`, e.g.
+`<%= apiUrl %>/health`), and is served to the browser as `http://localhost:3000/env.js` (route
+`GET /env.js` in `server.js`, body `const apiUrl = '/api/v1';` + `window.apiUrl = apiUrl;`,
+`Cache-Control: no-store`), loaded by `system/view/admin/partials/cms-footer.ejs` (login-only,
+through the global `cmsFooter`) with `<script src="/env.js"></script>`. Browser scripts can use
+`apiUrl` or `window.apiUrl`, e.g. `fetch(`${window.apiUrl}/health`)`. Change `const apiUrl` in
+`server.js` when the REST API lives on another origin, e.g. `http://localhost:3000/api/v1`; the
+content of `/env.js` follows automatically.
 
-Halaman detail post (`themes/view/posts.ejs`) memuat **Quill 2.0.3** langsung dari CDN jsDelivr:
-CSS Snow + JS core (versi dipin + SRI `integrity`), link CSS widget
-`/system/styles/quill-editor-custom.css` (gaya class `.editor-widget`, `.editor-shell`,
-`.editor-actions`, `.editor-status`, `.editor-output` milik `quill-editor.ejs` serta
-`.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` milik `contenteditable.ejs`),
-link CSS drag & drop `/system/styles/drag-and-drop.css` (untuk grid widget `.row.grid` +
-`.col-* .grid-item` + `.mirrel9-drag-handle` di `themes/view/pages.ejs`) ada di
-`system/view/admin/partials/cms-footer.ejs`, yang dikirim ke view lewat variabel global `cmsFooter`
-(markup hanya saat `login`, `''` untuk tamu) dan dicetak di akhir `posts.ejs`. Script
-`/system/js/cms-editor.js?v=<n>` (`defer`) ikut dicetak `cms-footer.ejs` (login-only; jembatan
-preview `<iframe>` CMS aktif untuk session login), begitu juga `/env.js`. CSS widget itu memakai variabel `:root` dari `public/assets/style.css` (dengan
-fallback), jadi gaya editor sama di semua tema tanpa perlu menyalin rules-nya ke `style.css`.
-Field post yang menjadi editor diatur oleh function global `asLogin(dataReturn)`
-(`system/helper/editor.js`, didaftarkan ke `global.asLogin` di `server.js` dan tersedia juga
-sebagai `context.asLogin`). Function global lain dari file yang sama: `asLoginWidgets`
-(`global.asLoginWidgets`), `widgetActionHtml` (`global.widgetActionHtml`, markup kartu widget
-login-only: handle drag + badge Delete + tombol Edit), `widgetActionRows`
-(`global.widgetActionRows`, menempelkan properti `action` ke array widget; sudah otomatis
-lewat `context.widgets(...)` / `context.getWidget(...)`) dan `widgetAddActionHtml`
-(`global.widgetAddActionHtml`, markup bar **Add Widget** login-only: tombol
-`[data-mirrel-action="add-widget"]` + `[data-mirrel-widget-status]`, `''` untuk tamu; contoh
-`const pagesWidgetsAction = widgetAddActionHtml('pagesWidgets', login);`, atau lewat
-`context.widgetAddActionHtml('pagesWidgets')` yang sudah membaca `res.locals.login`). Theme controller cukup membangun
-`dataReturn` berisi `post` asli
-lalu memanggil `return asLogin(dataReturn);` (tanpa opsi variant):
-- `login = true` -> `asLogin` mengembalikan salinan `dataReturn` dengan semua field editor
-  diganti markup widget internal: `post.content` memakai widget Quill ber-toolbar lengkap
-  (`id` **unik + acak** `quill-editor-<postId>-<field>-<random>`, partial internal
-  `system/view/admin/partials/quill-editor.ejs`, isi awal kolom di-escape EJS), sedangkan
-  `post.title` dan `post.h1`..`post.h6` memakai widget inline `contenteditable`
-  (`id` unik + acak `contenteditable-<postId>-<field>-<random>`, partial internal
-  `system/view/admin/partials/contenteditable.ejs`, pembungkus
-  `[data-mirrel-contenteditable-widget]`, `[data-inline-status]`, `mirrel-data-json="{id, table,
-  field}"`, tanpa Quill simple). View hanya mencetak `<%- post[field] %>`. Karena yang diubah
-  adalah locals `post`, hasilnya sama di halaman HTML **dan** pada `?data=json`. Objek `post`
-  asli tidak dimutasi.
-- `login = false` -> `asLogin` mengembalikan `dataReturn` apa adanya; field `post` tetap nilai
-  asli dan halaman hanya menampilkan konten tanpa widget/aset Quill. Field `title` dan
-  `h1`..`h6` berisi HTML tersanitasi (`cleanHtml`) sehingga view merendernya dengan `<%- %>`;
-  saat guest tidak ada atribut `contenteditable`/`mirrel-data-json`.
-- Partial gagal dirender -> `asLogin` mengembalikan `dataReturn` asli + log warning (tidak
-  melempar error).
+The post detail page (`themes/view/posts.ejs`) loads **Quill 2.0.3** straight from the jsDelivr CDN:
+Snow CSS + core JS (pinned version + SRI `integrity`), the widget CSS link
+`/system/styles/quill-editor-custom.css` (styles for the `.editor-widget`, `.editor-shell`,
+`.editor-actions`, `.editor-status`, `.editor-output` classes of `quill-editor.ejs` and the
+`.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` classes of
+`contenteditable.ejs`), and the drag & drop CSS link `/system/styles/drag-and-drop.css` (for the
+widget grid `.row.grid` + `.col-* .grid-item` + `.mirrel9-drag-handle` in `themes/view/pages.ejs`)
+all live in `system/view/admin/partials/cms-footer.ejs`, which reaches the view through the global
+variable `cmsFooter` (markup only when `login`, `''` for guests) and is printed at the end of
+`posts.ejs`. The `/system/js/cms-editor.js?v=<n>` script (`defer`) is printed by `cms-footer.ejs` as
+well (login-only; the CMS `<iframe>` preview bridge is active for a login session), and so is
+`/env.js`. That widget CSS uses the `:root` variables from `public/assets/style.css` (with
+fallbacks), so editor styling is the same on every theme without copying the rules into
+`style.css`.
 
-Partial aman di-include berulang untuk banyak post/editor dalam satu halaman. Semua editor
-Quill memakai `TOOLBAR_FULL` di `system/public/js/cms-editor.js`; placeholder dibaca dari
-`data-quill-placeholder` (`Write content...`). Script ini menginisialisasi semua holder
-`[data-mirrel-editor]` dan semua field inline `[data-mirrel-contenteditable]` (plus fallback
-`[contenteditable="true"][mirrel-data-json]`).
-Untuk Quill, tombol (`data-quill-action="save|reset"`) serta status (`data-quill-status`)
-dicocokkan per pembungkus `[data-mirrel-editor-widget]`; id lama
-`#quill-save`/`#quill-reset`/`#quill-status` tetap didukung untuk view satu editor. Tiap editor
-membawa `mirrel-data-json="{id, table, field}"`, jadi tombol Simpan atau shortcut
-`Ctrl+S` / `Cmd+S` untuk field yang sedang aktif (Quill maupun inline) menyimpan kolom `field`
-masing-masing lewat REST API CMS global `PUT/GET /api/v1/cms/posts/:id` (body `{ field, content }`;
-butuh login admin/editor lewat `/login` atau Bearer token); HTML hasil editor
-(`getSemanticHTML()`) adalah format yang sama dengan kolom `post.content`. CSP dinonaktifkan di
-`server.js`, jadi CDN eksternal tidak perlu allowlist.
+Which post fields become editors is decided by the global function `asLogin(dataReturn)`
+(`system/helper/editor.js`, registered as `global.asLogin` in `server.js` and also available as
+`context.asLogin`). Other global functions from the same file: `asLoginWidgets`
+(`global.asLoginWidgets`), `widgetActionHtml` (`global.widgetActionHtml`, login-only widget card
+markup: drag handle + Delete badge + Edit button), `widgetActionRows` (`global.widgetActionRows`,
+stamps the `action` property onto the widget array; already automatic through `context.widgets(...)`
+/ `context.getWidget(...)`), and `widgetAddActionHtml` (`global.widgetAddActionHtml`, login-only
+**Add Widget** bar markup: `[data-mirrel-action="add-widget"]` button +
+`[data-mirrel-widget-status]`, `''` for guests; example
+`const pagesWidgetsAction = widgetAddActionHtml('pagesWidgets', login);`, or through
+`context.widgetAddActionHtml('pagesWidgets')` which already reads `res.locals.login`). A theme
+controller only builds a `dataReturn` containing the original `post` and calls
+`return asLogin(dataReturn);` (no variant option):
+- `login = true` -> `asLogin` returns a copy of `dataReturn` with every editor field replaced by the
+  internal widget markup: `post.content` uses the full-toolbar Quill widget (`id` **unique +
+  random** `quill-editor-<postId>-<field>-<random>`, internal partial
+  `system/view/admin/partials/quill-editor.ejs`, the initial column value escaped by EJS), while
+  `post.title` and `post.h1`..`post.h6` use the inline `contenteditable` widget (unique + random
+  `id` `contenteditable-<postId>-<field>-<random>`, internal partial
+  `system/view/admin/partials/contenteditable.ejs`, wrapper
+  `[data-mirrel-contenteditable-widget]`, `[data-inline-status]`,
+  `mirrel-data-json="{id, table, field}"`, no Quill simple toolbar). The view only prints
+  `<%- post[field] %>`. Because the `post` locals are what changes, the result is the same on the
+  HTML page **and** on `?data=json`. The original `post` object is not mutated.
+- `login = false` -> `asLogin` returns `dataReturn` untouched; the `post` fields keep their original
+  values and the page only shows the content without widgets/Quill assets. The `title` and
+  `h1`..`h6` fields contain sanitized HTML (`cleanHtml`) so the view renders them with `<%- %>`; for
+  guests there is no `contenteditable`/`mirrel-data-json` attribute.
+- Partial render failure -> `asLogin` returns the original `dataReturn` + logs a warning (it never
+  throws).
 
-Gambar yang di-paste ke editor Quill (screenshot, "Copy image", atau HTML berisi
-`<img src="data:image/...">`/`blob:`) diunggah otomatis oleh `cms-editor.js` ke
-`POST /api/v1/uploads/clipboard` memakai session `/login` (atau Bearer token admin/editor).
-Editor mengirim `tableName=post`, `tableField=content`, dan `tableId=<post.id>` dari metadata
-`mirrel-data-json`; server menyimpan file dengan nama UUID di `public/upload/clipboard/`,
-mencatat satu baris di tabel `clipboard` (`tableName='post'`, `tableField='content'`,
-`tableId=post.id`, `fileName='<uuid>.<ext>'` yaitu nama file gambar clipboard, `presence=1`,
-`inputBy`/`updateBy`=user uploader), lalu URL relatif
-`/upload/clipboard/<uuid>.<ext>` dimasukkan sebagai gambar Quill; URL relatif ini tetap
-dipertahankan `cleanHtml()` saat post disimpan (berbeda dengan `data:` yang dibuang). Kontrak
-lengkap ada di `public/upload/clipboard/README.md`.
+The partial is safe to include repeatedly for several posts/editors on one page. Every Quill editor
+uses `TOOLBAR_FULL` in `system/public/js/cms-editor.js`; the placeholder is read from
+`data-quill-placeholder` (`Write content...`). This script initializes every `[data-mirrel-editor]`
+holder and every inline `[data-mirrel-contenteditable]` field (plus the fallback
+`[contenteditable="true"][mirrel-data-json]`). For Quill, the buttons
+(`data-quill-action="save|reset"`) and the status (`data-quill-status`) are matched per
+`[data-mirrel-editor-widget]` wrapper; the old ids `#quill-save`/`#quill-reset`/`#quill-status` are
+still supported for single-editor views. Each editor carries `mirrel-data-json="{id, table, field}"`,
+so the Save button or the `Ctrl+S` / `Cmd+S` shortcut for the active field (Quill or inline) saves
+that field's column through the global CMS REST API `PUT/GET /api/v1/cms/posts/:id` (body
+`{ field, content }`; requires an admin/editor login through `/login` or a Bearer token); the editor
+HTML (`getSemanticHTML()`) uses the same format as the `post.content` column. CSP is disabled in
+`server.js`, so external CDNs need no allowlist.
 
-| Catatan penting | Keterangan |
+Images pasted into the Quill editor (screenshots, "Copy image", or HTML containing
+`<img src="data:image/...">`/`blob:`) are uploaded automatically by `cms-editor.js` to
+`POST /api/v1/uploads/clipboard` using the `/login` session (or an admin/editor Bearer token). The
+editor sends `tableName=post`, `tableField=content`, and `tableId=<post.id>` from the
+`mirrel-data-json` metadata; the server stores the file under a UUID name in
+`public/upload/clipboard/`, records one row in the `clipboard` table (`tableName='post'`,
+`tableField='content'`, `tableId=post.id`, `fileName='<uuid>.<ext>'` i.e. the stored clipboard image
+name, `presence=1`, `inputBy`/`updateBy`=uploader user), then the relative URL
+`/upload/clipboard/<uuid>.<ext>` is inserted as a Quill image; `cleanHtml()` keeps that relative URL
+when the post is saved (unlike `data:`, which is stripped). The full contract lives in
+`public/upload/clipboard/README.md`.
+
+| Important note | Description |
 | --- | --- |
-| `SESSION_SECRET` | Wajib diganti di production; tanpa itu dipakai nilai default di `server.js`. |
-| Penyimpanan session | Masih **MemoryStore** (default express-session): hilang saat server restart dan tidak cocok untuk multi-proses. Untuk production pasang store seperti `express-mysql-session`/Redis. |
-| Isi session | Hash password tidak pernah masuk session; hanya `id`, `name`, `email`, `role`, `loginAt`. |
-| Redirect CMS | `GET /login`, `POST /logout`, dan `requireSessionUser` hanya mengalihkan ke origin `CMS_URL` (bukan dari parameter user), jadi tidak ada open redirect. |
-| CORS credentials | Hanya origin di `CMS_URL` / `CORS_ORIGINS` yang mendapat `Access-Control-Allow-Origin` + `Access-Control-Allow-Credentials: true`; origin lain tetap `*` tanpa credentials. |
-| Bridge session | `POST /api/v1/auth/session` wajib Bearer token valid (`authenticate`) dan me-regenerate session id; `DELETE /api/v1/auth/session` hanya menghapus session milik cookie pengirim. |
-| Logout | Memakai `POST` agar tidak bisa dipicu lewat tautan/GET (mengurangi risiko logout CSRF). |
-| Proteksi halaman | Tambahkan `requireSessionUser` pada route web yang butuh login. |
+| `SESSION_SECRET` | Must be changed in production; otherwise the default value in `server.js` is used. |
+| Session storage | Still **MemoryStore** (the express-session default): lost on server restart and unsuitable for multiple processes. Use a store such as `express-mysql-session`/Redis in production. |
+| Session contents | Password hashes never enter the session; only `id`, `name`, `email`, `role`, `loginAt`. |
+| CMS redirect | `GET /login`, `POST /logout`, and `requireSessionUser` only redirect to the `CMS_URL` origin (never to a user-supplied parameter), so there is no open redirect. |
+| CORS credentials | Only origins in `CMS_URL` / `CORS_ORIGINS` receive `Access-Control-Allow-Origin` + `Access-Control-Allow-Credentials: true`; other origins still get `*` without credentials. |
+| Session bridge | `POST /api/v1/auth/session` requires a valid Bearer token (`authenticate`) and regenerates the session id; `DELETE /api/v1/auth/session` only destroys the session belonging to the sending cookie. |
+| Logout | Uses `POST` so it cannot be triggered by a link/GET (reduces the logout CSRF risk). |
+| Page protection | Add `requireSessionUser` to web routes that need a login. |
 
 ## REST API v1
 
 Base URL: `/api/v1`
 
-| Method | Endpoint | Akses | Keterangan |
+| Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
-| GET | `/health` | Publik | Status aplikasi & database |
-| POST | `/auth/register` | Publik | Registrasi user (role `user`) |
-| POST | `/auth/login` | Publik | Login, mengembalikan JWT |
-| GET | `/auth/me` | Bearer token | Profil user login |
-| POST | `/auth/logout` | Bearer token | Info logout (token dihapus di client) |
-| POST | `/auth/session` | Bearer token | Bridge session website: simpan `req.session.user` + kirim cookie `mirrel9.sid` dari JWT CMS (dipanggil CMS dengan `withCredentials: true`); response `{ user, sessionId }` |
-| DELETE | `/auth/session` | Cookie session | Hapus session website + cookie `mirrel9.sid` (dipanggil layar logout CMS; token tidak wajib) |
-| GET | `/pages` | Publik / token | List halaman; `page`, `limit`, `search`, `status`, `presence`, `landingPage`, `pagesId` |
-| GET | `/pages/:id` | Publik / token | Detail halaman |
-| GET | `/pages/:id/posts` | Publik / token | Post milik satu halaman (`pages.id = post.pagesId`) |
-| POST | `/pages` | admin / editor | Membuat halaman |
-| PUT | `/pages/:id` | admin / editor | Memperbarui halaman (parsial) |
-| DELETE | `/pages/:id` | admin / editor | Menghapus halaman (soft delete: `presence = 0`, `slug` menjadi `delete-<id>-<YYYYMMDDHHmmss>`) |
-| GET | `/posts` | Publik / token | List post; `page`, `limit`, `search`, `status`, `pagesId`, `usersGroupId`, `category` |
-| GET | `/posts/:id` | Publik / token | Detail post |
-| POST | `/posts` | admin / editor | Membuat post |
-| PUT | `/posts/:id` | admin / editor | Memperbarui post (parsial) |
-| DELETE | `/posts/:id` | admin / editor | Menghapus post |
-| POST | `/widgets` | admin / editor | Membuat widget baru; body `{ category, pagesId?, title?, h1?..h6?, img?, href?, content?, publishedDate?, sorting?, status? }` (default `title` = `category`, `h1` = `title`, `sorting` 999, `status` 1, `pagesId` kosong = widget global) |
-| PUT | `/widgets/sorting` | admin / editor | Simpan urutan widget hasil drag & drop; body `{ category, items: [{ id, sorting }] }`; update `widget.sorting` (plus `updateBy`/`updateDate`) hanya untuk `WHERE category = ? AND id IN (...)` |
-| DELETE | `/widgets/:id` | admin / editor | Menghapus widget (hard delete); dipakai tombol Delete (`.mirrel9-delete-handle`) di widget grid `themes/view/pages.ejs` yang hanya tampil saat login; `404` bila widget tidak ditemukan |
-| GET | `/cms` | admin / editor | Info tabel CMS yang didukung editor (`post/posts`, `widget/widgets`, `label/labels`) beserta kolom editornya (`fields`) |
-| GET | `/cms/:table/:id` | admin / editor | Ambil satu record CMS untuk editor HTML |
-| PUT | `/cms/:table/:id` | admin / editor | Update satu kolom editor (HTML dibersihkan `cleanHtml()`); body `{ "content": "...", "field"?: "content"\|"title"\|"h1".."h6" }` (`field` default `content`) |
-| POST | `/uploads/clipboard` | admin / editor | Upload gambar clipboard untuk editor Quill (`multipart/form-data`: file `image` maks 5 MB, PNG/JPEG/GIF/WebP diverifikasi dari magic bytes, plus `tableName=post`, `tableField=content`, `tableId=<post.id>`); menyimpan file di `public/upload/clipboard/`, menambah baris tabel `clipboard` (`fileName` = nama file `<uuid>.<ext>`), respons `201` berisi `{ id, url: '/upload/clipboard/<uuid>.<ext>', filename, mime, size }` |
+| GET | `/health` | Public | Application & database status |
+| POST | `/auth/register` | Public | User registration (role `user`) |
+| POST | `/auth/login` | Public | Login, returns a JWT |
+| GET | `/auth/me` | Bearer token | Logged-in user profile |
+| POST | `/auth/logout` | Bearer token | Logout info (the token is dropped on the client) |
+| POST | `/auth/session` | Bearer token | Website session bridge: stores `req.session.user` + sends the `mirrel9.sid` cookie from the CMS JWT (called by the CMS with `withCredentials: true`); response `{ user, sessionId }` |
+| DELETE | `/auth/session` | Session cookie | Destroys the website session + `mirrel9.sid` cookie (called by the CMS logout screen; token optional) |
+| GET | `/pages` | Public / token | Page list; `page`, `limit`, `search`, `status`, `presence`, `landingPage`, `pagesId` |
+| GET | `/pages/:id` | Public / token | Page detail |
+| GET | `/pages/:id/posts` | Public / token | Posts of one page (`pages.id = post.pagesId`) |
+| POST | `/pages` | admin / editor | Create a page |
+| PUT | `/pages/:id` | admin / editor | Update a page (partial) |
+| DELETE | `/pages/:id` | admin / editor | Delete a page (soft delete: `presence = 0`, `slug` becomes `delete-<id>-<YYYYMMDDHHmmss>`) |
+| GET | `/posts` | Public / token | Post list; `page`, `limit`, `search`, `status`, `pagesId`, `usersGroupId`, `category` |
+| GET | `/posts/:id` | Public / token | Post detail |
+| POST | `/posts` | admin / editor | Create a post |
+| PUT | `/posts/:id` | admin / editor | Update a post (partial) |
+| DELETE | `/posts/:id` | admin / editor | Delete a post |
+| POST | `/widgets` | admin / editor | Create a widget; body `{ category, pagesId?, title?, h1?..h6?, img?, href?, content?, publishedDate?, sorting?, status? }` (defaults: `title` = `category`, `h1` = `title`, `sorting` 999, `status` 1, empty `pagesId` = global widget) |
+| PUT | `/widgets/sorting` | admin / editor | Save the widget order produced by drag & drop; body `{ category, items: [{ id, sorting }] }`; updates `widget.sorting` (plus `updateBy`/`updateDate`) only for `WHERE category = ? AND id IN (...)` |
+| DELETE | `/widgets/:id` | admin / editor | Delete a widget (hard delete); used by the Delete button (`.mirrel9-delete-handle`) in the `themes/view/pages.ejs` widget grid, which is only rendered while logged in; `404` when the widget does not exist |
+| GET | `/cms` | admin / editor | CMS tables supported by the editor (`post/posts`, `widget/widgets`, `label/labels`) with their editable columns (`fields`) |
+| GET | `/cms/:table/:id` | admin / editor | Read one CMS record for the HTML editor |
+| PUT | `/cms/:table/:id` | admin / editor | Update one editor column (HTML cleaned by `cleanHtml()`); body `{ "content": "...", "field"?: "content"\|"title"\|"h1".."h6" }` (`field` defaults to `content`) |
+| POST | `/uploads/clipboard` | admin / editor | Clipboard image upload for the Quill editor (`multipart/form-data`: `image` file max 5 MB, PNG/JPEG/GIF/WebP verified from magic bytes, plus `tableName=post`, `tableField=content`, `tableId=<post.id>`); stores the file in `public/upload/clipboard/`, adds a `clipboard` row (`fileName` = `<uuid>.<ext>`), `201` response with `{ id, url: '/upload/clipboard/<uuid>.<ext>', filename, mime, size }` |
 
-Catatan: endpoint `/articles` sudah **dihapus**; seluruh konten dikelola lewat `/posts`.
+Note: the `/articles` endpoints have been **removed**; all content is managed through `/posts`.
 
-Catatan halaman (`pages`): pengunjung hanya melihat halaman dengan `status=1` dan `presence=1`.
-User dengan token melihat semua dan boleh memakai `?status=0|1|all`, `?presence=0|1|all`,
-`?landingPage=0|1|all`, `?pagesId=<id induk>`. Kolom `slug` (unik) adalah URL publik halaman:
-dibuat otomatis dari `name` (`Tentang Kami` -> `tentang-kami`, duplikat menjadi
-`tentang-kami-2`) dan hanya boleh satu segmen karena dipakai sebagai `/<slug>`. Kolom `url` tetap
-dipertahankan untuk kompatibilitas URL lama `/p/<url>` dan boleh berisi segmen
-(`produk/unggulan`). Halaman dengan `ilock=1` tidak bisa diubah/dihapus (HTTP `423`) kecuali
-mengirim `{"ilock": 0}` untuk membuka kunci. `DELETE` mengembalikan `409` selama halaman masih
-memiliki sub-halaman **atau** masih memiliki post (`post.pagesId`), jadi pindahkan/hapus post
-terlebih dahulu. `DELETE` hanya **soft delete**: baris tidak dibuang dari database, `presence`
-diubah menjadi `0` (halaman hilang dari situs publik, navigasi, daftar publik, dan `GET /pages/:id`
-untuk tamu) dan `slug` diganti menjadi `delete-<id>-<YYYYMMDDHHmmss>` (waktu lokal server) supaya
-slug aslinya bebas dipakai halaman baru. Karena `GET /pages` dengan token masih mengembalikan baris
-ber-`presence=0` secara default, daftar CMS di Angular selalu mengirim `?presence=1`.
+Page notes (`pages`): visitors only see pages with `status=1` and `presence=1`. Users with a token
+see everything and may use `?status=0|1|all`, `?presence=0|1|all`, `?landingPage=0|1|all`,
+`?pagesId=<parent id>`. The `slug` column (unique) is the public URL of the page: it is generated
+from `name` (`Tentang Kami` -> `tentang-kami`, duplicates become `tentang-kami-2`) and must be a
+single segment because it is used as `/<slug>`. The `url` column is kept for compatibility with the
+legacy `/p/<url>` URL and may contain segments (`produk/unggulan`). A page with `ilock=1` cannot be
+updated/deleted (HTTP `423`) unless you send `{"ilock": 0}` to unlock it. `DELETE` returns `409`
+while the page still has sub-pages **or** still has posts (`post.pagesId`), so move/delete the posts
+first. `DELETE` is only a **soft delete**: the row is not removed from the database, `presence` is
+set to `0` (the page disappears from the public site, navigation, public lists, and `GET /pages/:id`
+for guests) and `slug` is replaced with `delete-<id>-<YYYYMMDDHHmmss>` (server local time) so the
+original slug can be reused by a new page. Because `GET /pages` with a token still returns rows with
+`presence=0` by default, the Angular CMS list always sends `?presence=1`.
 
-Catatan post (`post`): pengunjung hanya melihat post dengan `status=1`. User dengan token melihat
-semua dan boleh memakai `?status=0|1|all`, `?pagesId=<id halaman>`, `?usersGroupId=<id grup>`,
-`?category=<kategori>`, serta `?search=` (mencari `title` dan `slug`). Kolom `slug` dibuat otomatis
-dari `title` (`Judul Post` -> `judul-post`, duplikat menjadi `judul-post-2`) dan wajib unik. Urutan
-daftar: `sorting` ASC lalu `publishedDate` terbaru. Kolom `h1`-`h6`, `img`, dan `content` disimpan
-sebagai teks/HTML (HTML dibersihkan dengan `sanitize-html`), sedangkan `publishedDate` menerima
-ISO 8601 (`2026-01-31T10:00:00Z`) atau format MySQL (`2026-01-31 10:00:00`). `pagesId` yang tidak
-ada ditolak dengan `422`; `pagesId = 0` berarti post belum menempel ke halaman mana pun.
+Post notes (`post`): visitors only see posts with `status=1`. Users with a token see everything and
+may use `?status=0|1|all`, `?pagesId=<page id>`, `?usersGroupId=<group id>`, `?category=<category>`,
+and `?search=` (searches `title` and `slug`). The `slug` column is generated from `title`
+(`Judul Post` -> `judul-post`, duplicates become `judul-post-2`) and must be unique. List order:
+`sorting` ASC then the newest `publishedDate`. The `h1`-`h6`, `img`, and `content` columns are
+stored as text/HTML (HTML cleaned with `sanitize-html`), while `publishedDate` accepts ISO 8601
+(`2026-01-31T10:00:00Z`) or the MySQL format (`2026-01-31 10:00:00`). A `pagesId` that does not
+exist is rejected with `422`; `pagesId = 0` means the post is not attached to any page yet.
 
-Endpoint `/pages/:id/posts` memaksa filter `pagesId` dari parameter sehingga isinya selalu post
-milik halaman tersebut. Pengunjung juga menerima `404` bila halamannya tidak aktif/tidak tampil.
+The `/pages/:id/posts` endpoint forces the `pagesId` filter from the parameter so its content is
+always the posts of that page. Visitors also receive `404` when the page is inactive/hidden.
 
-Catatan widget (`/widgets`): `POST /api/v1/widgets` dipakai tombol **Add Widget** di
-`themes/view/pages.ejs` (lewat `cms-editor.js`, body `{ "category": "pagesWidgets" }`, lalu reload).
-Hanya `category` yang wajib; `title` default ke `category`, `h1` default ke `title`, `h2`..`h6`,
-`img`, `href`, `content` default kosong, `sorting` default 999, `status` default 1, dan
-`publishedDate` default waktu sekarang (menerima ISO 8601 atau format MySQL). `pagesId` kosong/0
-berarti widget global (`NULL` di database, sama seperti card bawaan `pagesWidgets`); `pagesId` yang
-tidak ada ditolak `422`. Kolom `content` dibersihkan `cleanHtml()`, kolom teks dengan `cleanText()`.
-`inputBy`/`updateBy` diisi user yang login. Akses `admin`/`editor` lewat session cookie `/login`
-atau Bearer token: tanpa login `401`, role lain `403`, data tidak valid `422`.
+Widget notes (`/widgets`): `POST /api/v1/widgets` is used by the **Add Widget** button in
+`themes/view/pages.ejs` (through `cms-editor.js`, body `{ "category": "pagesWidgets" }`, then
+reload). Only `category` is required; `title` defaults to `category`, `h1` defaults to `title`,
+`h2`..`h6`, `img`, `href`, `content` default to empty, `sorting` defaults to 999, `status` defaults
+to 1, and `publishedDate` defaults to the current time (accepts ISO 8601 or the MySQL format). An
+empty/0 `pagesId` means a global widget (`NULL` in the database, like the default `pagesWidgets`
+card); a `pagesId` that does not exist is rejected `422`. The `content` column is cleaned by
+`cleanHtml()`, text columns by `cleanText()`. `inputBy`/`updateBy` are filled with the logged-in
+user. Access `admin`/`editor` through the `/login` session cookie or a Bearer token: no login `401`,
+other roles `403`, invalid data `422`.
 
-`PUT /api/v1/widgets/sorting` dipakai drag & drop grid `themes/view/pages.ejs`: setelah
-`dragItemPositioned`, `cms-editor.js` mengirim `{ category, items: [{ id, sorting }] }` (kategori
-dari atribut `data-mirrel-widget-category` grid, default `pagesWidgets`) lalu model menjalankan
-`UPDATE widget SET sorting = CASE id ... WHERE category = ? AND id IN (...)` sehingga hanya baris
-kategori tersebut yang diubah. `category` wajib, `items` minimal 1, setiap `id` >= 1 dan `sorting`
-0-32767; `id` duplikat ditolak `422`.
+`PUT /api/v1/widgets/sorting` is used by the `themes/view/pages.ejs` drag & drop grid: after
+`dragItemPositioned`, `cms-editor.js` sends `{ category, items: [{ id, sorting }] }` (the category
+comes from the grid `data-mirrel-widget-category` attribute, default `pagesWidgets`), then the model
+runs `UPDATE widget SET sorting = CASE id ... WHERE category = ? AND id IN (...)` so only rows of
+that category change. `category` is required, `items` needs at least 1 entry, every `id` >= 1 and
+`sorting` 0-32767; duplicate `id` values are rejected `422`.
 
-`DELETE /api/v1/widgets/:id` dipakai badge **Delete** (`.mirrel9-delete-handle`) di tiap card widget
-`themes/view/pages.ejs`; badge (bersama `.mirrel9-drag-handle` dan tombol Edit) berasal dari
-properti `action` di tiap item widget yang ditempelkan system helper `widgetActionRows` /
-`widgetActionHtml` (`system/helper/editor.js`, otomatis lewat `context.getWidget(...)`; berisi
-handle saat `login`, `''` untuk guest) dan dicetak view dengan `<%- i.action %>`; `cms-editor.js`
-(login-only lewat `cms-footer.ejs`, jadi halaman tamu tidak memuatnya; bagian delete juga hanya
-aktif saat badge login ada) meminta konfirmasi `window.confirm` lalu mengirim `DELETE`
-dengan id dari `.grid-item` (`data-mirrel-widget-id` atau `data-id`), menampilkan status di
-`[data-mirrel-widget-status]`, dan reload halaman setelah berhasil. Baris benar-benar dihapus
-(`DELETE FROM widget WHERE id = ?`); id yang tidak ada dibalas `404`.
+`DELETE /api/v1/widgets/:id` is used by the **Delete** badge (`.mirrel9-delete-handle`) on each
+widget card in `themes/view/pages.ejs`; the badge (together with `.mirrel9-drag-handle` and the Edit
+button) comes from the `action` property on each widget item, stamped by the system helper
+`widgetActionRows` / `widgetActionHtml` (`system/helper/editor.js`, automatic through
+`context.getWidget(...)`; it contains the handles when `login`, `''` for guests) and printed by the
+view as `<%- i.action %>`; `cms-editor.js` (login-only through `cms-footer.ejs`, so guest pages never
+load it; the delete part is also only active while the login badge exists) asks for confirmation
+with `window.confirm`, then sends `DELETE` with the id from `.grid-item` (`data-mirrel-widget-id` or
+`data-id`), shows the status in `[data-mirrel-widget-status]`, and reloads the page on success. The
+row is really removed (`DELETE FROM widget WHERE id = ?`); a missing id is answered `404`.
 
-Catatan CMS editor (`/cms`): endpoint global untuk editor HTML di halaman web. Tabel yang didukung:
-`post` (alias `posts`), `widget` (`widgets`), dan `label` (`labels`). `PUT /cms/:table/:id` mengubah
-satu kolom editor sesuai body `field` (default `content`; string kosong diperbolehkan, HTML
-dibersihkan `cleanHtml()`): tabel `post` dan `widget` menerima `content`, `title`, `h1`..`h6`;
-tabel `label` hanya `content`. Field yang tidak didukung untuk tabel tersebut ditolak `422`.
-Tabel `post`/`widget` ikut memperbarui `updateBy`/`updateDate`. Akses `admin`/`editor`: selain
-`Authorization: Bearer <token>`, endpoint ini menerima **session cookie** `mirrel9.sid` (dibuat CMS
-lewat `POST /api/v1/auth/session`, middleware `authenticateSessionOrToken`), sehingga tombol **Simpan** pada editor Quill di
-`themes/view/posts.ejs` bisa menyimpan tanpa menaruh JWT di browser. Tabel/ID/field yang tidak
-valid menghasilkan `422`/`404`; tanpa login `401`; role lain `403`.
+CMS editor notes (`/cms`): the global endpoint for the HTML editors on website pages. Supported
+tables: `post` (alias `posts`), `widget` (`widgets`), and `label` (`labels`). `PUT /cms/:table/:id`
+updates one editor column according to the body `field` (default `content`; an empty string is
+allowed, HTML is cleaned by `cleanHtml()`): the `post` and `widget` tables accept `content`, `title`,
+`h1`..`h6`; the `label` table only accepts `content`. A field not supported for that table is
+rejected `422`. The `post`/`widget` tables also update `updateBy`/`updateDate`. Access
+`admin`/`editor`: besides `Authorization: Bearer <token>`, this endpoint accepts the **session
+cookie** `mirrel9.sid` (created by the CMS through `POST /api/v1/auth/session`, middleware
+`authenticateSessionOrToken`), so the **Save** button on the Quill editor in `themes/view/posts.ejs`
+can save without putting a JWT in the browser. Invalid table/id/field produce `422`/`404`; no login
+`401`; other roles `403`.
 
-Catatan upload clipboard (`/uploads`): endpoint `POST /api/v1/uploads/clipboard` khusus gambar yang
-di-paste ke editor Quill. Body `multipart/form-data` dengan satu file di field `image` (ukuran
-maksimal 5 MB; tipe PNG, JPEG, GIF, atau WebP dan isi file diverifikasi lewat magic byte, bukan dari
-nama file/header klien) ditambah field teks `tableName` (wajib `post`/`posts` dinormalisasi
-menjadi `post`, atau `widget`/`widgets` dinormalisasi menjadi `widget`), `tableField` (opsional,
-default dan satu-satunya nilai yang diterima: `content`), dan `tableId` (wajib, `post.id` atau
-`widget.id` yang ada). File disimpan di
-`public/upload/clipboard/<uuid>.<ext>` lalu disajikan sebagai `/upload/clipboard/<uuid>.<ext>`, dan
-setiap upload berhasil menambah satu baris tabel `clipboard`: `tableName='post'` atau `'widget'`,
-`tableField='content'`, `tableId` = id record, `fileName='<uuid>.<ext>'` (nama file hasil upload
-clipboard, sama dengan `filename` di respons), `presence=1` (default), `inputBy`/`updateBy` = id
-user yang login, `publishedDate`/`inputDate`/`updateDate` = `CURRENT_TIMESTAMP` (default). Bila INSERT
-gagal, file yang sudah ditulis dihapus lagi. Respons `201` berisi
-`{ id, url, filename, mime, size }` (`id` = id baris `clipboard`). Akses `admin`/`editor` lewat
-session cookie `/login` atau Bearer token: tanpa login `401`, role lain `403`; field/MIME salah
-atau isi bukan gambar `400`; file lebih dari 5 MB `413`; `tableName`/`tableField`/`tableId` kosong
-atau salah, atau post tidak ditemukan `422`. DDL tabel `clipboard` ada di
-`system/database/schema.sql` (dijalankan ulang dengan aman lewat `npm run db:setup` karena memakai
-`CREATE TABLE IF NOT EXISTS`). File runtime di folder tersebut di-ignore `.gitignore` (folder dan
-`README.md` tetap di-commit). Detail kontrak: `public/upload/clipboard/README.md`.
+Clipboard upload notes (`/uploads`): the `POST /api/v1/uploads/clipboard` endpoint is dedicated to
+images pasted into the Quill editor. Body `multipart/form-data` with one file in the `image` field
+(max 5 MB; type PNG, JPEG, GIF, or WebP, and the file content verified by magic bytes, not by the
+client file name/header) plus the text fields `tableName` (required: `post`/`posts` normalized to
+`post`, or `widget`/`widgets` normalized to `widget`), `tableField` (optional, default and the only
+accepted value: `content`), and `tableId` (required, an existing `post.id` or `widget.id`). The file
+is stored at `public/upload/clipboard/<uuid>.<ext>` and served as
+`/upload/clipboard/<uuid>.<ext>`, and every successful upload adds one `clipboard` row:
+`tableName='post'` or `'widget'`, `tableField='content'`, `tableId` = the record id,
+`fileName='<uuid>.<ext>'` (the stored clipboard file name, the same as `filename` in the response),
+`presence=1` (default), `inputBy`/`updateBy` = the logged-in user id, and
+`publishedDate`/`inputDate`/`updateDate` = `CURRENT_TIMESTAMP` (default). When the INSERT fails, the
+file that was already written is removed again. The `201` response contains
+`{ id, url, filename, mime, size }` (`id` = the `clipboard` row id). Access `admin`/`editor` through
+the `/login` session cookie or a Bearer token: no login `401`, other roles `403`; wrong field/MIME or
+content that is not an image `400`; file larger than 5 MB `413`; empty or wrong
+`tableName`/`tableField`/`tableId`, or a post that does not exist `422`. The `clipboard` table DDL is
+in `system/database/schema.sql` (safe to re-run through `npm run db:setup` because it uses
+`CREATE TABLE IF NOT EXISTS`). Runtime files in that folder are ignored by `.gitignore` (the folder
+and its `README.md` stay committed). Full contract: `public/upload/clipboard/README.md`.
 
-### Format response
+### Response format
 
 ```json
 {
   "success": true,
-  "message": "Daftar post",
+  "message": "Post list",
   "data": [],
   "meta": { "page": 1, "limit": 10, "total": 0, "totalPages": 0, "hasPrevPage": false, "hasNextPage": false }
 }
 ```
 
-Error validasi mengembalikan `422` dengan array `errors` berisi `{ field, location, message }`.
+Validation errors return `422` with an `errors` array of `{ field, location, message }`.
 
-### Contoh pemakaian
+### Usage examples
 
 ```bash
 # Login
@@ -593,111 +602,111 @@ curl -X POST http://localhost:3000/api/v1/auth/login \
   -H "Content-Type: application/json" \
   -d "{\"email\":\"admin@mirrel9.local\",\"password\":\"Admin#12345\"}"
 
-# Buat halaman (ganti <TOKEN>)
+# Create a page (replace <TOKEN>)
 curl -X POST http://localhost:3000/api/v1/pages \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <TOKEN>" \
-  -d "{\"name\":\"Tentang Kami\",\"metadataDescription\":\"Profil perusahaan\",\"sorting\":1}"
+  -d "{\"name\":\"Tentang Kami\",\"metadataDescription\":\"Company profile\",\"sorting\":1}"
 
-# Daftar semua halaman (termasuk yang nonaktif) + filter sub-halaman
+# List every page (including inactive ones) + sub-page filter
 curl "http://localhost:3000/api/v1/pages?status=all&pagesId=1" \
   -H "Authorization: Bearer <TOKEN>"
 
-# Buat post yang menempel ke halaman id 1 (ganti <TOKEN>)
+# Create a post attached to page id 1 (replace <TOKEN>)
 curl -X POST http://localhost:3000/api/v1/posts \
   -H "Content-Type: application/json" \
   -H "Authorization: Bearer <TOKEN>" \
-  -d "{\"title\":\"Rilis Versi 9\",\"category\":\"berita\",\"pagesId\":1,\"content\":\"<p>Isi post</p>\",\"status\":1}"
+  -d "{\"title\":\"Version 9 Release\",\"category\":\"berita\",\"pagesId\":1,\"content\":\"<p>Post body</p>\",\"status\":1}"
 
-# Daftar post + filter kategori & pencarian
+# Post list + category filter & search
 curl "http://localhost:3000/api/v1/posts?page=1&limit=5&category=berita&search=rilis"
 
-# Post milik satu halaman (relasi pages.id = post.pagesId)
+# Posts of one page (relation pages.id = post.pagesId)
 curl "http://localhost:3000/api/v1/pages/1/posts?limit=20"
 
-# Upload gambar clipboard untuk editor Quill (ganti <TOKEN> dan <POST_ID>)
+# Clipboard image upload for the Quill editor (replace <TOKEN> and <POST_ID>)
 curl -X POST http://localhost:3000/api/v1/uploads/clipboard \
   -H "Authorization: Bearer <TOKEN>" \
-  -F "image=@C:\path\ke\gambar.png;type=image/png" \
+  -F "image=@C:\path\to\image.png;type=image/png" \
   -F "tableName=post" -F "tableField=content" -F "tableId=<POST_ID>"
 ```
 
-## Menambah fitur baru
+## Adding a new feature
 
-1. Tambah tabel di `system/database/schema.sql` (dan seed di `system/database/setup.js` bila perlu).
-2. Buat model di `system/model/` yang memakai `db.query()`.
-3. Buat controller API di `system/controller/api/`; untuk halaman web, controller bawaan system
-   hanya `web.controller.js` dan `auth.controller.js` (variable custom halaman ditaruh di
-   `themes/controller/<nama view>.controller.js`, bukan controller baru di dalam `system/`).
-4. Daftarkan route baru di `system/router/api/` atau `system/router/web/`.
-5. Buat view EJS di `themes/view/` dan gunakan partials yang sudah ada.
-6. Bila view butuh variable custom/query tambahan, tambahkan di
-   `themes/controller/<nama view>.controller.js` (lihat bagian Theme controller).
+1. Add the table to `system/database/schema.sql` (and a seed in `system/database/setup.js` when
+   needed).
+2. Create a model in `system/model/` that uses `db.query()`.
+3. Create an API controller in `system/controller/api/`; for website pages, the built-in system
+   controllers are only `web.controller.js` and `auth.controller.js` (custom page variables belong
+   in `themes/controller/<view name>.controller.js`, not in a new controller inside `system/`).
+4. Register the new route in `system/router/api/` or `system/router/web/`.
+5. Create the EJS view in `themes/view/` and reuse the existing partials.
+6. When the view needs additional custom variables/queries, add them to
+   `themes/controller/<view name>.controller.js` (see the Theme controller section).
 
-Endpoint yang punya relasi ke halaman sebaiknya meniru `/pages/:id/posts`: validasi dulu halaman
-induknya, lalu paksa filter `pagesId` dari parameter (bukan dari query string).
+Endpoints that relate to a page should copy `/pages/:id/posts`: validate the parent page first, then
+force the `pagesId` filter from the parameter (not from the query string).
 
-## Keamanan yang sudah diterapkan
+## Implemented security measures
 
-- `helmet` untuk header keamanan standar; CSP sengaja dinonaktifkan (`contentSecurityPolicy: false`)
-  agar view bebas memuat aset dari CDN eksternal (Bootstrap, Quill, font, gambar, iframe).
-  Bila CSP ingin diaktifkan lagi, atur allowlist-nya di `server.js`.
-- Pembingkaian iframe: `frameguard` helmet dimatikan (`frameguard: false`) dan penggantinya
-  diatur lewat `FRAME_ANCESTORS` di `.env` (`Content-Security-Policy: frame-ancestors ...`):
-  - `*` atau kosong (default) -> header CSP `frame-ancestors` **tidak** dikirim, sehingga
-    website boleh ditampilkan di `<iframe>` halaman luar mana pun, termasuk halaman lokal
-    `file://` (mis. `iframe.html` yang dibuka langsung dari file manager) maupun layar Home
-    CMS Angular (`http://localhost:4200`).
-  - daftar origin dipisah spasi (mis. `FRAME_ANCESTORS="'self' http://localhost:4200
-    https://cms.example.com"`) -> hanya origin itu yang boleh membingkai (disarankan untuk
-    production bila website hanya dipakai di dalam CMS).
-  - `none` -> `frame-ancestors 'none'` (tidak boleh dibingkai sama sekali).
-  Mode yang aktif dicetak saat start: `[APP] Iframe framing: ...`.
-  Catatan: untuk login di dalam iframe dari origin lintas-site (bukan `localhost`/CMS), set
-  `SESSION_COOKIE_SAMESITE=none` di `.env` (default `lax`) dan akses website lewat HTTPS (langsung
-  atau via reverse proxy + `TRUST_PROXY`); di HTTP biasa cookie otomatis jatuh ke `SameSite=Lax`
-  sehingga iframe lintas-site tampil sebagai tamu.
-  Jembatan URL preview: `/system/js/cms-editor.js` (sumber `system/public/js/cms-editor.js`;
-  bagian pertama script itu adalah jembatan preview) dicetak oleh
-  `system/view/admin/partials/cms-footer.ejs` (global `cmsFooter`, login-only) di setiap halaman
-  yang login. Saat website dibingkai `<iframe>` (layar Home CMS Angular), script mengirim
-  `{ type: 'mirrel9:preview-url', url: location.href }` ke parent lewat `postMessage` setelah halaman
-  siap, tiap `history.pushState`/`replaceState`/`popstate`/`hashchange`,
-  dan saat CMS meminta lewat `{ type: 'mirrel9:preview-url-request' }`; parent wajib memvalidasi
-  `event.origin` + `event.source` sebelum memakai nilainya. Script yang sama juga mengirim
-  `{ type: 'mirrel9:open-widget-request', id }` saat tombol **Edit** kartu widget di
-  `themes/view/pages.ejs` diklik (selector `[data-mirrel-action="edit-widget"]`, id dari
-  `data-mirrel-widget-id` / `data-id` kartu `.grid-item` / `data-mirrel-widget-data`), supaya CMS
-  membuka modal edit widget (`openWidgetModal(id)` di layar Home). Tombol Edit itu bukan markup
-  statis di view: ia bagian dari `widgets[].action` yang ditempelkan system helper
-  `widgetActionHtml(id)` (`system/helper/editor.js`, otomatis lewat `context.getWidget(...)`),
-  jadi hanya ada saat login —
-  tamu tidak pernah menerimanya (mengedit widget butuh session login). Tidak ada data rahasia yang
-  dikirim, dan di luar iframe (dibuka langsung) script tidak melakukan apa pun.
-  Script ini login-only (revisi `cms-footer.ejs`): tag `<script>`-nya ada di `cms-footer` (global
-  `cmsFooter`; `''` untuk tamu), jadi halaman tamu tidak memuatnya dan laporan URL berjalan saat
-  session website login — di dalam `<iframe>` CMS Angular session itu di-set oleh
-  `POST /api/v1/auth/session`. `/system/js/cms-editor.js` WAJIB tetap di folder system
-  (`system/public/js/`); `server.js` masih mencantumkannya di `PUBLIC_SYSTEM_ASSETS` bersama
-  `/styles/drag-and-drop.css`, jadi URL-nya masih bisa di-fetch langsung — tag login-only di
-  `cms-footer.ejs` yang membatasi pemuatan. Script menjaga dirinya dari pemuatan ganda
-  (`window.__mirrel9CmsEditorLoaded`), jadi template yang memasang tag `<script>` sendiri tetap aman.
-- `cors` dengan credentials terbatas: hanya origin `CMS_URL`/`CORS_ORIGINS` yang boleh mengirim
-  cookie session website (`Access-Control-Allow-Credentials: true`), origin lain tetap `*` tanpa
-  credentials; limit ukuran body JSON/urlencoded (`1mb`).
-- Password di-hash dengan `bcryptjs` (10 salt rounds).
-- Autentikasi JWT untuk REST API + pembatasan role (`admin`, `editor`).
-- Login website memakai session (`express-session`): cookie `httpOnly`, `sameSite` dari
-  `SESSION_COOKIE_SAMESITE` (`lax` default, `none` untuk iframe lintas-site), `secure` di
-  production atau saat `sameSite=none`, session id di-regenerate oleh `storeSessionUser()` saat CMS
-  memanggil `POST /api/v1/auth/session`, dan redirect login/logout hanya ke origin `CMS_URL`
-  (tidak memakai parameter redirect dari user).
-- Validasi input memakai `express-validator`.
-- Upload clipboard: hanya role `admin`/`editor`, field `image`, ukuran maksimal 5 MB, tipe gambar
-  diverifikasi dari magic byte, nama file UUID (nama asli dari klien diabaikan), file disimpan
-  di memori sampai lolos validasi, dan `tableName`/`tableField`/`tableId` divalidasi (hanya
-  `post`/`content` dengan `post.id` yang benar-benar ada) sebelum file atau baris `clipboard`
-  ditulis.
-- Konten post disanitasi dengan `sanitize-html` sebelum disimpan.
-- Query SQL selalu memakai parameter binding (anti SQL injection).
-- Error internal tidak membocorkan stack trace saat `NODE_ENV=production`.
+- `helmet` for standard security headers; CSP is intentionally disabled
+  (`contentSecurityPolicy: false`) so views are free to load assets from external CDNs (Bootstrap,
+  Quill, fonts, images, iframes). If CSP should be enabled again, configure its allowlist in
+  `server.js`.
+- Iframe framing: helmet `frameguard` is disabled (`frameguard: false`) and replaced by
+  `FRAME_ANCESTORS` in `.env` (`Content-Security-Policy: frame-ancestors ...`):
+  - `*` or empty (default) -> the `frame-ancestors` CSP header is **not** sent, so the website may
+    be displayed in an `<iframe>` of any outside page, including local `file://` pages (e.g.
+    `iframe.html` opened straight from the file manager) and the Angular CMS Home screen
+    (`http://localhost:4200`).
+  - a space-separated origin list (e.g. `FRAME_ANCESTORS="'self' http://localhost:4200
+    https://cms.example.com"`) -> only those origins may frame it (recommended for production when
+    the website is only used inside the CMS).
+  - `none` -> `frame-ancestors 'none'` (no framing at all).
+  The active mode is printed at startup: `[APP] Iframe framing: ...`.
+  Note: to log in inside an iframe from a cross-site origin (not `localhost`/the CMS), set
+  `SESSION_COOKIE_SAMESITE=none` in `.env` (default `lax`) and reach the website over HTTPS (directly
+  or through a reverse proxy + `TRUST_PROXY`); on plain HTTP the cookie automatically falls back to
+  `SameSite=Lax` so a cross-site iframe shows up as a guest.
+  Preview URL bridge: `/system/js/cms-editor.js` (source `system/public/js/cms-editor.js`; the first
+  part of that script is the preview bridge) is printed by
+  `system/view/admin/partials/cms-footer.ejs` (global `cmsFooter`, login-only) on every logged-in
+  page. While the website is framed in an `<iframe>` (Angular CMS Home screen), the script sends
+  `{ type: 'mirrel9:preview-url', url: location.href }` to the parent through `postMessage` once the
+  page is ready, on every `history.pushState`/`replaceState`/`popstate`/`hashchange`, and when the
+  CMS asks for it with `{ type: 'mirrel9:preview-url-request' }`; the parent must validate
+  `event.origin` + `event.source` before using the value. The same script also sends
+  `{ type: 'mirrel9:open-widget-request', id }` when the **Edit** button of a widget card in
+  `themes/view/pages.ejs` is clicked (selector `[data-mirrel-action="edit-widget"]`, id from
+  `data-mirrel-widget-id` / `data-id` of the `.grid-item` card / `data-mirrel-widget-data`), so the
+  CMS opens the widget edit modal (`openWidgetModal(id)` on the Home screen). That Edit button is
+  not static markup in the view: it is part of `widgets[].action` stamped by the system helper
+  `widgetActionHtml(id)` (`system/helper/editor.js`, automatic through `context.getWidget(...)`), so
+  it only exists while logged in - guests never receive it (editing a widget needs a login session).
+  No secret data is sent, and outside an iframe (opened directly) the script does nothing.
+  This script is login-only (revision of `cms-footer.ejs`): its `<script>` tag lives in `cms-footer`
+  (global `cmsFooter`; `''` for guests), so guest pages never load it and URL reporting runs while
+  the website session is logged in - inside the Angular CMS `<iframe>` that session is set by
+  `POST /api/v1/auth/session`. `/system/js/cms-editor.js` MUST stay in the system folder
+  (`system/public/js/`); `server.js` still lists it in `PUBLIC_SYSTEM_ASSETS` together with
+  `/styles/drag-and-drop.css`, so the URL is still directly fetchable - the login-only tag in
+  `cms-footer.ejs` gates the load. The script guards itself against double loading
+  (`window.__mirrel9CmsEditorLoaded`), so a template that adds its own `<script>` tag stays safe.
+- `cors` with limited credentials: only `CMS_URL`/`CORS_ORIGINS` origins may send the website session
+  cookie (`Access-Control-Allow-Credentials: true`), other origins still get `*` without
+  credentials; JSON/urlencoded body size limit (`1mb`).
+- Passwords are hashed with `bcryptjs` (10 salt rounds).
+- JWT authentication for the REST API + role restrictions (`admin`, `editor`).
+- Website login uses a session (`express-session`): `httpOnly` cookie, `sameSite` from
+  `SESSION_COOKIE_SAMESITE` (`lax` default, `none` for cross-site iframes), `secure` in production or
+  when `sameSite=none`, the session id is regenerated by `storeSessionUser()` when the CMS calls
+  `POST /api/v1/auth/session`, and login/logout redirects only go to the `CMS_URL` origin (no
+  user-supplied redirect parameter).
+- Input validation with `express-validator`.
+- Clipboard upload: only `admin`/`editor` roles, field `image`, 5 MB maximum size, image type
+  verified from magic bytes, UUID file name (the original client name is ignored), the file is kept
+  in memory until validation passes, and `tableName`/`tableField`/`tableId` are validated (only
+  `post`/`content` with an existing `post.id`) before the file or the `clipboard` row is written.
+- Post content is sanitized with `sanitize-html` before saving.
+- SQL queries always use parameter binding (anti SQL injection).
+- Internal errors do not leak stack traces when `NODE_ENV=production`.

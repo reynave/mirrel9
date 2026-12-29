@@ -22,7 +22,7 @@ async function check(req, res) {
     database,
     uptime: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
-  }, database === 'up' ? 'API berjalan normal' : 'API berjalan, tetapi database tidak dapat diakses');
+  }, database === 'up' ? 'API is running normally' : 'API is running, but the database is unreachable');
 }
 
 module.exports = { check };

@@ -11,7 +11,7 @@ const TEXT_MAX = 250;
 const SORTING_MAX = 32767;
 const SLUG_FALLBACK = 'post';
 
-/** Kolom teks panjang (mediumtext) yang dibersihkan dari HTML. */
+/** Long text columns (mediumtext) that are stripped from HTML. */
 const LONG_TEXT_FIELDS = ['h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'img'];
 
 /**
@@ -28,7 +28,7 @@ function normalizeFlag(value, field, fallback) {
   if (value === 1 || value === '1' || value === true || value === 'true') return 1;
   if (value === 0 || value === '0' || value === false || value === 'false') return 0;
 
-  throw new HttpError(422, `${field} harus 0 atau 1`);
+  throw new HttpError(422, `${field} must be 0 or 1`);
 }
 
 /**
@@ -44,7 +44,7 @@ function normalizeInteger(value, field, { min = 0, max = 2147483647, fallback = 
 
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed < min || parsed > max) {
-    throw new HttpError(422, `${field} harus bilangan bulat antara ${min} dan ${max}`);
+    throw new HttpError(422, `${field} must be an integer between ${min} and ${max}`);
   }
 
   return parsed;
@@ -102,7 +102,7 @@ async function assertPageExists(pagesId) {
   if (!pagesId) return;
 
   const page = await pageModel.findById(pagesId);
-  if (!page) throw new HttpError(422, 'Halaman (pagesId) tidak ditemukan');
+  if (!page) throw new HttpError(422, 'Page (pagesId) not found');
 }
 
 /**
@@ -115,7 +115,7 @@ async function assertPageExists(pagesId) {
 function formatDateTime(value) {
   const date = value instanceof Date ? value : new Date(String(value).replace(' ', 'T'));
   if (Number.isNaN(date.getTime())) {
-    throw new HttpError(422, 'publishedDate harus tanggal yang valid');
+    throw new HttpError(422, 'publishedDate must be a valid date');
   }
 
   const pad = (part) => String(part).padStart(2, '0');
@@ -239,7 +239,7 @@ const list = asyncHandler(async (req, res) => {
     search,
   });
 
-  return success(res, rows, 'Daftar post', buildMeta({ page, limit, total }));
+  return success(res, rows, 'Post list', buildMeta({ page, limit, total }));
 });
 
 /**
@@ -248,14 +248,14 @@ const list = asyncHandler(async (req, res) => {
 const detail = asyncHandler(async (req, res) => {
   const post = await postModel.findById(req.params.id);
 
-  if (!post) throw new HttpError(404, 'Post tidak ditemukan');
+  if (!post) throw new HttpError(404, 'Post not found');
 
   // Guests must not see unpublished posts.
   if (!req.user && post.status !== 1) {
-    throw new HttpError(404, 'Post tidak ditemukan');
+    throw new HttpError(404, 'Post not found');
   }
 
-  return success(res, post, 'Detail post');
+  return success(res, post, 'Post detail');
 });
 
 /**
@@ -283,14 +283,14 @@ const create = asyncHandler(async (req, res) => {
     updateBy: req.user.id,
   };
 
-  // h1..h6 dan img adalah kolom NOT NULL tanpa default.
+  // h1..h6 and img are NOT NULL columns without a default.
   LONG_TEXT_FIELDS.forEach((field) => {
     data[field] = req.body[field] === undefined ? '' : cleanText(req.body[field]);
   });
 
   const post = await postModel.create(data);
 
-  return created(res, post, 'Post berhasil dibuat');
+  return created(res, post, 'Post created successfully');
 });
 
 /**
@@ -299,12 +299,12 @@ const create = asyncHandler(async (req, res) => {
  */
 const update = asyncHandler(async (req, res) => {
   const existing = await postModel.findById(req.params.id);
-  if (!existing) throw new HttpError(404, 'Post tidak ditemukan');
+  if (!existing) throw new HttpError(404, 'Post not found');
 
   const updates = await collectUpdates(req.body, existing);
 
   if (!Object.keys(updates).length) {
-    throw new HttpError(400, 'Tidak ada data yang dikirim untuk diperbarui');
+    throw new HttpError(400, 'No data was sent to update');
   }
 
   updates.updateBy = req.user.id;
@@ -312,7 +312,7 @@ const update = asyncHandler(async (req, res) => {
 
   const post = await postModel.update(existing.id, updates);
 
-  return success(res, post, 'Post berhasil diperbarui');
+  return success(res, post, 'Post updated successfully');
 });
 
 /**
@@ -320,11 +320,11 @@ const update = asyncHandler(async (req, res) => {
  */
 const remove = asyncHandler(async (req, res) => {
   const existing = await postModel.findById(req.params.id);
-  if (!existing) throw new HttpError(404, 'Post tidak ditemukan');
+  if (!existing) throw new HttpError(404, 'Post not found');
 
   await postModel.remove(existing.id);
 
-  return success(res, null, 'Post berhasil dihapus');
+  return success(res, null, 'Post deleted successfully');
 });
 
 module.exports = { list, detail, create, update, remove };
