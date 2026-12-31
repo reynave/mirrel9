@@ -4,8 +4,10 @@ node_modules/
 npm-debug.log*
 *.log
 uploads/
-# Clipboard image uploads (runtime files; keep public/upload/clipboard/README.md)
-public/upload/clipboard/*
+# File manager uploads (runtime files; keep the sample photo.jpg and clipboard/README.md)
+public/upload/**
+!public/upload/photo.jpg
+!public/upload/clipboard/
 !public/upload/clipboard/README.md
 .DS_Store
 Thumbs.db

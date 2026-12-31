@@ -65,4 +65,28 @@ async function create({
   return findById(result.insertId);
 }
 
-module.exports = { findById, create };
+/**
+ * Remove the `clipboard` rows that point at the given stored file names
+ * (`fileName` column). Used by the file manager when files are deleted from
+ * `public/upload/clipboard`, so the table never references a missing file.
+ *
+ * @param {string[]} fileNames - stored names, e.g. `['<uuid>.png']`
+ * @returns {Promise<number>} number of removed rows
+ */
+async function removeByFileNames(fileNames) {
+  const names = (Array.isArray(fileNames) ? fileNames : []).filter(
+    (name) => typeof name === 'string' && name.length > 0,
+  );
+  if (!names.length) return 0;
+
+  // Placeholders are generated from the array length only; the names stay bound values.
+  const placeholders = names.map(() => '?').join(', ');
+  const result = await db.query(
+    `DELETE FROM \`clipboard\` WHERE \`fileName\` IN (${placeholders})`,
+    names,
+  );
+
+  return result.affectedRows || 0;
+}
+
+module.exports = { findById, create, removeByFileNames };

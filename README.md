@@ -33,7 +33,7 @@ server/
 │   └── public/install.css    # Wizard styling (standalone, not public/assets/style.css)
 ├── system/                   # CORE CODE (DO NOT EDIT)
 │   ├── controller/
-│   │   ├── api/              # health, auth, page, post, widget, cms, upload (JSON)
+│   │   ├── api/              # health, auth, page, post, widget, cms, upload, file (JSON)
 │   │   └── web/              # page (landing `/` + detail), post (list/detail), auth (login)
 │   ├── database/
 │   │   ├── schema.sql        # DDL for users_group, users, pages, post, label, widget & clipboard
@@ -52,13 +52,15 @@ server/
 │   │   ├── post.js           # Read one/many posts (context.post, context.post.all)
 │   │   ├── widget.js         # Read widgets per category (context.widgets)
 │   │   ├── theme.js          # pages.themes template resolution + theme controller loader
-│   │   └── format.js         # Date formatting & text truncation for views
+│   │   ├── format.js         # Date formatting & text truncation for views
+│   │   ├── storage.js        # File manager path rules (UPLOAD_ROOT, folder/name checks, publicUrl, datetime)
+│   │   └── file-signature.js # Allowed upload types + magic-byte detection (jpg/png/pdf/docx/xlsx)
 │   ├── middleware/
 │   │   ├── auth.middleware.js    # authenticate, authenticateSessionOrToken, optionalAuthenticate, authorize(role)
 │   │   ├── session.middleware.js # loadSessionUser, requireSessionUser (website login)
 │   │   ├── navigation.middleware.js # res.locals.navigation for every web view
 │   │   ├── validate.middleware.js   # express-validator output -> 422 error
-│   │   ├── upload.middleware.js     # Clipboard image upload (multer memoryStorage, field `image`, max 5 MB)
+│   │   ├── upload.middleware.js     # Clipboard image upload (field `image`, max 5 MB) + file manager upload (field `files`, 1..10 x 10 MB)
 │   │   └── error.middleware.js      # 404 handler & centralized error handler
 │   ├── model/
 │   │   ├── db.js             # mysql2 connection pool
@@ -71,14 +73,15 @@ server/
 │   │   └── clipboard.model.js # `clipboard` table queries (editor clipboard upload log)
 │   ├── router/
 │   │   ├── index.js          # Mounts /api/v1 and the web pages
-│   │   ├── api/              # index, health, auth, page, post, widget, cms, upload routers
+│   │   ├── api/              # index, health, auth, page, post, widget, cms, upload, file routers
 │   │   └── web/              # index + auth.router.js (/login redirect to the CMS, /logout)
 │   ├── validation/
 │   │   ├── page.validation.js  # express-validator rules for /pages
 │   │   ├── post.validation.js  # express-validator rules for /posts
 │   │   ├── widget.validation.js # express-validator rules for /widgets
 │   │   ├── cms.validation.js   # express-validator rules for /cms (HTML editor)
-│   │   └── upload.validation.js # express-validator rules for clipboard upload (tableName/tableField/tableId)
+│   │   ├── upload.validation.js # express-validator rules for clipboard upload (tableName/tableField/tableId)
+│   │   └── file.validation.js   # express-validator rules for /files (folder paths, names, delete list)
 │   ├── public/               # Internal system assets (login-only at /system; tags printed by cms-footer.ejs)
 │   │   ├── js/cms-editor.js # CMS <iframe> preview bridge + admin CMS editor init + drag & drop grid + Add/Delete Widget
 │   │   ├── styles/quill-editor-custom.css # Editor widget CSS
@@ -104,7 +107,7 @@ server/
 └── public/
     ├── assets/
     │   └── style.css            # Styling for the whole site
-    ├── upload/               # Uploaded files (example: photo.jpg)
+    ├── upload/               # Uploaded files: file manager root (/api/v1/files, served at /upload/...; example: photo.jpg)
     │   └── clipboard/        # Images pasted into the Quill editor (runtime, git-ignored; keep README.md)
     └── admin.spa/index.html  # 0-byte placeholder (served by the static middleware)
 ```
@@ -490,6 +493,12 @@ Base URL: `/api/v1`
 | GET | `/cms/:table/:id` | admin / editor | Read one CMS record for the HTML editor |
 | PUT | `/cms/:table/:id` | admin / editor | Update one editor column (HTML cleaned by `cleanHtml()`); body `{ "content": "...", "field"?: "content"\|"title"\|"h1".."h6" }` (`field` defaults to `content`) |
 | POST | `/uploads/clipboard` | admin / editor | Clipboard image upload for the Quill editor (`multipart/form-data`: `image` file max 5 MB, PNG/JPEG/GIF/WebP verified from magic bytes, plus `tableName=post`, `tableField=content`, `tableId=<post.id>`); stores the file in `public/upload/clipboard/`, adds a `clipboard` row (`fileName` = `<uuid>.<ext>`), `201` response with `{ id, url: '/upload/clipboard/<uuid>.<ext>', filename, mime, size }` |
+| GET | `/files/folders` | admin / editor | Every folder under `public/upload` (recursive, root excluded): `[{ name, path }]` sorted by path — sidebar of the CMS file manager |
+| GET | `/files` | admin / editor | Files of one folder; query `folder` (optional, relative to `public/upload`, empty = root); `[{ name, path, folder, extension, mime, size, modified, url }]` + `meta: { folder, total }` |
+| POST | `/files` | admin / editor | Upload 1..10 files (`multipart/form-data`: repeated `files` part, max 10 MB each, jpg/jpeg/png/pdf/docx/xlsx verified by magic bytes, plus optional text part `folder`); collisions become `name-2.ext`; `201` with the stored entries |
+| POST | `/files/folders` | admin / editor | Create a folder; body `{ folder?, name }`; `201` `{ name, path }`, `409` when it exists |
+| PUT | `/files` | admin / editor | Rename one file; body `{ folder?, name, newName }` (extension must stay in the allowlist); `409` when the target exists |
+| DELETE | `/files` | admin / editor | Delete 1..50 files; body `{ folder?, names[] }`; `200` `{ deleted, missing }`; deleting from `clipboard` also removes the matching `clipboard` rows |
 
 Note: the `/articles` endpoints have been **removed**; all content is managed through `/posts`.
 
@@ -580,6 +589,28 @@ content that is not an image `400`; file larger than 5 MB `413`; empty or wrong
 in `system/database/schema.sql` (safe to re-run through `npm run db:setup` because it uses
 `CREATE TABLE IF NOT EXISTS`). Runtime files in that folder are ignored by `.gitignore` (the folder
 and its `README.md` stay committed). Full contract: `public/upload/clipboard/README.md`.
+
+File manager notes (`/files`): the file manager of the Angular CMS works directly on
+`server/public/upload` — the filesystem is the source of truth (no database table). Folder paths in
+the API are relative to that root (`''` or omitted = root, so `uploads/images` in the CMS screen is
+`folder=images` in the API) and stored files are served by the existing static middleware at
+`/upload/<path>`. Access `admin`/`editor` (Bearer token or session cookie): no login `401`, other
+roles `403`. `GET /files/folders` returns every folder below the root (`[{ name, path }]`, recursive,
+root excluded, dot folders and symlinks skipped); `GET /files?folder=images` returns the files of one
+folder (`[{ name, path, folder, extension, mime, size, modified, url }]` + `meta: { folder, total }`,
+sorted by name); `POST /files` is a `multipart/form-data` upload of 1..10 files in the `files` field
+(max 10 MB each, `jpg/jpeg/png/pdf/docx/xlsx`, verified by magic bytes before anything is written)
+plus the optional text part `folder`, with name collisions auto-suffixed (`banner-2.jpg`);
+`POST /files/folders` creates a folder (`{ folder?, name }`); `PUT /files` renames one file
+(`{ folder?, name, newName }`, the extension must stay in the allowlist); `DELETE /files` deletes
+1..50 files (`{ folder?, names[] }`, returns `{ deleted, missing }`, and also removes the matching
+`clipboard` rows when the folder is `clipboard`). Every path is validated twice: syntax rules
+(`system/helper/storage.js`: no `.`/`..`, no `\ / : * ? " < > |`, no control characters, max 100
+characters per name, max 5 folder levels) and a `path.resolve()` containment check inside the upload
+root, with symlinks refused. Errors: `409` name already taken, `404` folder/file missing, `413` file
+over 10 MB, `422` validation, `400` content that does not match the extension or an unchanged
+rename. Runtime upload files are ignored by `.gitignore` (`public/upload/**`, except the sample
+`photo.jpg` and `clipboard/README.md`).
 
 ### Response format
 

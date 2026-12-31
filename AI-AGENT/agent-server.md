@@ -242,7 +242,7 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | --- | --- | --- |
 | `server.js` | Bootstrap: dotenv, helmet, cors, body parsers, static, global view locals, routers, 404/error handlers, DB ping, graceful shutdown. Also defines the global API base URL `const apiUrl = '/api/v1'` (same prefix as `router.use('/api/v1', apiRouter)` in `system/router/index.js`), registers `global.apiUrl`, mirrors it to `res.locals.apiUrl` (all EJS views), and serves it to browsers as `GET /env.js` (`application/javascript`, `Cache-Control: no-store`, body `const apiUrl = '/api/v1';` + `window.apiUrl = apiUrl;`), loaded by `system/view/admin/partials/cms-footer.ejs` (login-only, via the global `cmsFooter`) with `<script src="/env.js"></script>` | changing global middleware, static config, startup/shutdown behavior, or the REST API base URL |
 | `system/router/index.js` | Mounts `/api/v1` and `/` | adding a whole new route group |
-| `system/router/api/index.js` | Mounts `/health`, `/auth`, `/pages`, `/posts`, `/widgets`, `/themes`, `/cms`, `/uploads` | adding a new API resource |
+| `system/router/api/index.js` | Mounts `/health`, `/auth`, `/pages`, `/posts`, `/widgets`, `/themes`, `/cms`, `/uploads`, `/files` | adding a new API resource |
 | `system/router/web/index.js` | `/`, `/:pageSlug`, `/:pageSlug/:postSlug`, `/post`, `/post/:slug`, legacy `/p/:url` + `/artikel` redirects, mounts `loadSessionUser`, `loadNavigation`, and `auth.router.js` (before the catch-all) | adding a public page |
 | `system/router/web/auth.router.js` | `GET /login` (302 to `<CMS_URL>/login`), `POST /logout` (destroy website session, 302 to `<CMS_URL>/logout`); the website has no EJS login form | website login/logout redirect routes |
 | `system/helper/cms.js` | `DEFAULT_CMS_URL` (`http://localhost:4200`), `getCmsUrl()` (reads `CMS_URL`, trailing slashes stripped), `getCmsLoginUrl()`, `getCmsLogoutUrl()` | target of the `/login` + `/logout` + `requireSessionUser` redirects and the credentials CORS origin |
@@ -255,9 +255,11 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/validation/widget.validation.js` | `idRule` (`:id` integer >= 1), `optionalFieldRules`, `createRules` (`category` required, `title`/`href` optional text max 250, `pagesId`, `sorting`, `status`, `publishedDate`, `h1`..`h6`, `img`, `content`), `updateRules`, `sortingRules` (`category` required, non-empty `items` array of `{ id >= 1, sorting 0-32767 }`) for `/widgets` | changing widget request validation |
 | `system/router/api/cms.router.js` | The `/cms` routes only (`GET /`, `GET /:table/:id`, `PUT /:table/:id`); all protected by `authenticateSessionOrToken` + `authorize('admin','editor')` | adding/changing a CMS editor route |
 | `system/router/api/upload.router.js` | The `/uploads` routes only (`POST /clipboard`); protected by `authenticateSessionOrToken` + `authorize('admin','editor')`; runs `uploadClipboardImage` (multer) -> `clipboardRules` -> `validate` -> `uploadController.clipboard` | adding/changing an editor upload route |
+| `system/router/api/file.router.js` | The `/files` routes only (file manager on `public/upload`): `GET /folders`, `GET /` (`?folder=`), `POST /` (multipart `files` + text part `folder`), `POST /folders`, `PUT /` (rename), `DELETE /` (body `{ folder?, names[] }`); all protected by `authenticateSessionOrToken` + `authorize('admin','editor')`; `POST /` runs `uploadFiles` (multer) -> `uploadRules` -> `validate` -> `fileController.upload` | adding/changing a file manager route |
 | `system/validation/cms.validation.js` | `recordParamRules` (`:table` alias whitelist + numeric `:id`), `updateRules` (`content` required string, empty allowed) | changing CMS editor validation |
 | `system/validation/upload.validation.js` | `TABLE_NAMES` (`post`, `posts`, `widget`, `widgets`), `TABLE_FIELDS` (`content`), `clipboardRules` (multipart text fields `tableName`, optional `tableField`, integer `tableId` >= 1; runs after multer) | changing clipboard upload validation |
-| `system/controller/api/*` | JSON handlers (health, auth, page CRUD + page posts/widgets, post CRUD, `widget.controller.js` create + detail + update + remove + `updateSorting`, `theme.controller.js` `themes/view/*.ejs` name list, CMS content editor, `upload.controller.js` clipboard image upload + `clipboard` row insert) | API behavior changes |
+| `system/validation/file.validation.js` | `MAX_DELETE_NAMES` (50), `listRules` (`?folder` optional), `uploadRules` (multipart text part `folder` optional), `createFolderRules` (`folder?`, `name`), `renameRules` (`folder?`, `name`, `newName`), `deleteRules` (`folder?`, `names[]` 1..50); path/name syntax rules come from `system/helper/storage.js` (`folderProblem`/`nameProblem`) | changing file manager request validation |
+| `system/controller/api/*` | JSON handlers (health, auth, page CRUD + page posts/widgets, post CRUD, `widget.controller.js` create + detail + update + remove + `updateSorting`, `theme.controller.js` `themes/view/*.ejs` name list, CMS content editor, `upload.controller.js` clipboard image upload + `clipboard` row insert, `file.controller.js` file manager on `public/upload`: `folders`, `list`, `upload`, `createFolder`, `rename`, `remove`) | API behavior changes |
 | `system/controller/web/*` | Built-in SSR handlers only: `web.controller.js` (landing `/`, page detail, legacy redirect, post list/detail) plus auth handlers (`auth.controller.js`: `redirectToLogin` for `GET /login`, `logout` for `POST /logout`). Do NOT add new custom page controllers here — custom variables go in `themes/controller/<view>.controller.js` | page data/locals changes |
 | `system/model/db.js` | Pool + `query`, `testConnection`, `closePool` | connection tuning only |
 | `system/model/user.model.js` | `findByEmail`, `findById`, `create`, `emailExists` | user queries |
@@ -266,9 +268,9 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/model/label.model.js` | `findAll`, `findById`, `findByName`, `createIfMissing`, `fillEmptyContent` (`label` table: `id`, `name`, `content`, `href`) | label queries |
 | `system/model/widget.model.js` | `findAll`, `findByCategory(category, { status, pagesId })`, `findById`, `create`, `createIfMissing`, `update`, `updateSortingByCategory(category, items, updateBy)` (single `UPDATE ... SET sorting = CASE id ... WHERE category = ? AND id IN (...)` plus `updateBy`/`updateDate`), `remove`; columns include `h1`..`h6`, `title`, `content`; every SELECT joins `pages.slug AS pageSlug` | widget (`widget` table) queries |
 | `system/model/cms.model.js` | Table registry/aliases + editable columns (`fields`): `post/posts` and `widget/widgets` -> `content`, `title`, `h1`..`h6`; `label/labels` -> `content`; `resolveTable`, `resolveField(table, field)` (empty -> `content`), `findById`, `updateField(table, id, field, content, userId)` (one column + `updateBy`/`updateDate` for post/widget), `updateContent` (wrapper for the `content` column) | CMS editor content queries |
-| `system/model/clipboard.model.js` | `create({ tableName, tableField, tableId, fileName, inputBy, updateBy })` (INSERT into `clipboard`, DB defaults for `publishedDate`/`presence`/`inputDate`/`updateDate`) and `findById` | clipboard upload log queries |
+| `system/model/clipboard.model.js` | `create({ tableName, tableField, tableId, fileName, inputBy, updateBy })` (INSERT into `clipboard`, DB defaults for `publishedDate`/`presence`/`inputDate`/`updateDate`) and `findById`, `removeByFileNames(fileNames)` (DELETE by `fileName`, used when the file manager deletes files from the `clipboard` folder) | clipboard upload log queries |
 | `system/middleware/auth.middleware.js` | `authenticate`, `authenticateSessionOrToken` (Bearer JWT or `req.session.user` from the website session bridge `POST /api/v1/auth/session`), `optionalAuthenticate`, `authorize(...roles)` | auth rules |
-| `system/middleware/upload.middleware.js` | `MAX_FILE_SIZE` (5 MB) and `uploadClipboardImage` (multer `memoryStorage`, single field `image`, image MIME filter for PNG/JPEG/GIF/WebP, multer `LIMIT_FILE_SIZE` -> `HttpError(413)`, wrong field/count/other -> `HttpError(400)`) | clipboard image upload rules |
+| `system/middleware/upload.middleware.js` | `MAX_FILE_SIZE` (5 MB) and `uploadClipboardImage` (multer `memoryStorage`, single field `image`, image MIME filter for PNG/JPEG/GIF/WebP, multer `LIMIT_FILE_SIZE` -> `HttpError(413)`, wrong field/count/other -> `HttpError(400)`), plus `MAX_UPLOAD_FILES` (10), `MAX_UPLOAD_FILE_SIZE` (10 MB) and `uploadFiles` (multer `memoryStorage`, `array('files', 10)`, extension filter jpg/jpeg/png/pdf/docx/xlsx, `LIMIT_FILE_SIZE` -> `HttpError(413)`, `LIMIT_FILE_COUNT`/`LIMIT_UNEXPECTED_FILE` -> `HttpError(400)`) | clipboard image and file manager upload rules |
 | `system/middleware/session.middleware.js` | `SESSION_COOKIE_NAME`, `DEFAULT_SESSION_EXPIRES_HOURS` (168), `DEFAULT_SESSION_SAMESITE` (`lax`), `getSessionExpiresHours()` (reads `SESSION_EXPIRES_HOURS`, hours), `getSessionMaxAgeMs()` (`cookie.maxAge`), `getSessionSameSite()` (reads `SESSION_COOKIE_SAMESITE`: `lax`/`strict`/`none`, invalid -> `lax`), `getSessionCookieOptions(req)` (per-request `express-session`/`clearCookie` options: `lax`/`strict` -> `secure` only when `NODE_ENV=production`; `none` -> `SameSite=None; Secure` on HTTPS (`req.secure`) else fallback `SameSite=Lax` without `Secure`, since express-session drops Secure cookies over HTTP), `loadSessionUser` (`req.session.user` -> `res.locals.sessionUser`), `storeSessionUser(req, user)` (`req.session.regenerate()` -> `req.session.user = { id, name, email, role, loginAt }` -> `req.session.save()`, used by `POST /api/v1/auth/session`), `destroySession(req, res)` (`req.session.destroy()` + `clearCookie` with the same cookie attributes, used by `POST /logout` and `DELETE /api/v1/auth/session`), `requireSessionUser` (redirect to `<CMS_URL>/login` via `getCmsLoginUrl()`) | website login/session rules |
 | `system/middleware/navigation.middleware.js` | Loads visible pages (`findNavigation`) into `res.locals.navigationRows` (flat rows) + `res.locals.navigation` (tree); `getNavigationRows(res)` reuses them | menu behaviour |
 | `system/middleware/validate.middleware.js` | express-validator result -> `HttpError(422)` with `{ field, location, message }` | validation envelope |
@@ -287,11 +289,14 @@ Never call `res.json(...)` directly in a controller. Keep the envelope:
 | `system/helper/jwt.js` | `signToken`, `verifyToken`, `getExpiresIn` | token payload/expiry |
 | `system/helper/password.js` | `hashPassword`, `verifyPassword` (bcryptjs, 10 rounds) | password policy |
 | `system/helper/format.js` | `formatDate`, `truncate` (used by views) | display formatting |
+| `system/helper/storage.js` | File manager path rules (pure, no I/O): `UPLOAD_ROOT` (`public/upload`), `UPLOAD_URL_PREFIX` (`/upload`), `MAX_NAME_LENGTH` (100), `MAX_FOLDER_DEPTH` (5), `normalizeFolderPath(value)`, `trimName(value)`, `folderProblem(value)` / `nameProblem(value)` (reject empty segments, `.`/`..`, `\ / : * ? " < > \|`, control chars, leading/trailing space or dot, over-long names), `publicUrl(relativePath)` (`/upload/...`), `formatDateTime(date)` (`YYYY-MM-DD HH:mm:ss`) | file manager path/URL/format rules |
+| `system/helper/file-signature.js` | `ALLOWED_EXTENSIONS` (`jpg`, `jpeg`, `png`, `pdf`, `docx`, `xlsx`), `MIME_BY_EXTENSION`, `splitExtension(name)` -> `{ base, extension }`, `isAllowedExtension`, `mimeForExtension`, `detectFileType(buffer, extension)` (magic bytes: `ff d8 ff` jpg, `89 50 4e 47` png, `%PDF-` pdf, `50 4b 03 04` docx/xlsx) | allowed upload types / magic-byte checks |
 | `system/helper/asyncHandler.js` | Promise rejection -> `next(error)` | never change behavior lightly |
 | `system/helper/httpError.js` | `HttpError(statusCode, message, errors)` | new status classes |
 | `themes/controller/**` | Optional theme controllers (`home`, `pages`, `posts`, or `<custom-theme>`) exporting `async (locals, context) => object`; return value is merged into view locals. `context` exposes `req`, `res`, `params`, `query`, `db` (`db.query`), `label` (`label(name, fallback = '')`, auto-inserts missing rows with fallback or `name`; also `label.row`, `label.all`), `post` (`post(key, options)` -> one post; auto-inserts missing slug; `post.all(options)` -> array), `widgets` (`widgets(category, options)` -> array of active widget rows; auto-inserts one default widget for a missing non-empty category), `asLogin` (`asLogin(dataReturn)` -> replaces `post.content` with full-toolbar Quill widget markup and `post.title`/`h1..h6` with inline contenteditable widget markup when `dataReturn.login` is true, otherwise returns `dataReturn` unchanged; also global `asLogin(dataReturn)`), `asLoginWidgets` (`asLoginWidgets(widgets, { login, table })` -> same conversion for widget rows, metadata table `widgets`, plus the `action` property on every row; also global `asLoginWidgets`), `widgetActionHtml` (`widgetActionHtml(id)` -> login-only widget card markup; also global `widgetActionHtml`), `widgetActionRows` (`widgetActionRows(widgets, login)` -> stamps `action` on widget rows; also global `widgetActionRows`), `widgetAddActionHtml` (`widgetAddActionHtml(category, options)` -> login-only Add Widget bar markup, `''` for guests, `login` taken from `res.locals.login`; also global `widgetAddActionHtml(category, login)`), `models` (`label`, `page`, `post`, `user`, `widget`), `helpers` (`format`, `sanitize`, `slug`, `pagination`, `navigation`, `label`, `post`, `widgets`, `editor`). Runs before EJS render and `?data=json` on page routes | custom view variables / per-theme queries (user-editable, like `themes/view/**`) |
 | `themes/view/**` | EJS pages + `partials/` (`head`, `navbar`, `footer`); `themes/view/pages.ejs` (global page template), `themes/view/posts.ejs` (global post template: list + detail); `themes/view/error/` (404, 500) | UI changes |
 | `public/assets/style.css` | Styling for the public site (theme `:root` variables live here) | UI changes |
+| `public/upload/` | File manager storage root, served at `/upload/<path>` by `express.static(public)`; `photo.jpg` is the tracked sample, the rest is user upload content (`/api/v1/files`). Runtime files are ignored by `.gitignore` (`public/upload/**` except `photo.jpg` and `clipboard/README.md`) | core maintainer only (keep `photo.jpg`) |
 | `public/upload/clipboard/` | Runtime folder for images pasted into the Quill editor (UUID names written by `upload.controller.js`, served at `/upload/clipboard/<uuid>.<ext>`; runtime files ignored by `.gitignore`, folder + `README.md` kept). Contract documented in `public/upload/clipboard/README.md` | core maintainer only (keep folder + README) |
 | `system/public/styles/quill-editor-custom.css` | Styles for the internal editor widget classes: Quill widget (`.editor-widget`, `.editor-shell`, `.editor-actions`, `.editor-status`, `.editor-output` + Snow overrides from `quill-editor.ejs`) and inline contenteditable widget (`.post-inline-widget`, `.post-inline-editor`, `.post-inline-status` from `contenteditable.ejs`). Linked by `system/view/admin/partials/cms-footer.ejs` after `quill.snow.css`; uses `var(--..., fallback)` from the theme `:root` | widget look (system asset) |
 | `system/public/styles/drag-and-drop.css` | Styles for the widget grid drag & drop markup in `themes/view/pages.ejs` (Bootstrap-style markup: `.row.grid` container, `.col-*.grid-item` cards, `.mirrel9-drag-handle` badge): flex row overriding the theme `.grid { display: grid }`, item spacing (`padding-bottom: 24px`, Packery runs with `gutter: 0`), drag handle badge, login-only `.mirrel9-delete-handle` badge (danger pill + `aria-busy` state) and the login-only `.mirrel9-edit-button` (soft primary pill, `:hover`/`:active`/`:focus-visible` states; all three actions are rendered from `widgets[].action` stamped by `widgetActionHtml`, `''` for guests), `.packery-drop-placeholder` and dragging states; plus the login-only **Add Widget** action bar from `pagesWidgetsAction`: `.mirrel9-cms-widget-actions` flex row, `.mirrel9-btn-primary` primary pill button (`:not(:disabled):hover`/`:active`, `:focus-visible`, `:disabled` + `aria-busy="true"` busy state, full width below 576px) and the `[data-mirrel-widget-status]` muted status pill (`:empty` hidden); linked from `system/view/admin/partials/cms-footer.ejs` (login-only, via `res.locals.cmsFooter`; the file is still in `PUBLIC_SYSTEM_ASSETS`, see static assets note); uses `var(--..., fallback)` from the theme `:root` | widget drag & drop look (system asset) |
@@ -617,6 +622,12 @@ present).
 | GET | `/cms/:table/:id` | `admin`, `editor` (Bearer or session) | One record from a whitelisted CMS content table; unsupported table -> 422, missing id -> 404 |
 | PUT | `/cms/:table/:id` | `admin`, `editor` (Bearer or session) | Body `{ content, field? }` (`content` required string, empty string allowed; `field` default `content`, must be whitelisted for the table, e.g. `post`: `content`, `title`, `h1`..`h6` -> else 422); only that column is updated, sanitized with `cleanHtml()`; `post`/`widget` also update `updateBy`/`updateDate` |
 | POST | `/uploads/clipboard` | `admin`, `editor` (Bearer or session) | `multipart/form-data`: one file in field `image` (<= 5 MB; PNG/JPEG/GIF/WebP verified by magic bytes) + text fields `tableName` (`post`/`posts`, required), `tableField` (optional, only `content`), `tableId` (existing `post.id`, required); stores `<uuid>.<ext>` in `public/upload/clipboard/`, inserts a `clipboard` row (`tableName='post'`, `tableField='content'`, `tableId=post.id`, `fileName='<uuid>.<ext>'`, `presence=1`, `inputBy`/`updateBy=req.user.id`, timestamps by DB default) and returns `201` with `{ id, url: '/upload/clipboard/<uuid>.<ext>', filename, mime, size }` (`id` = clipboard row id); `400` wrong field/MIME/fake image, `413` oversize, `422` invalid/missing `tableName`/`tableField`/`tableId` or unknown post |
+| GET | `/files/folders` | `admin`, `editor` (Bearer or session) | Every folder under `public/upload` (recursive, root excluded, dot folders/symlinks skipped): `data: [{ name, path }]` sorted by `path` |
+| GET | `/files` | `admin`, `editor` (Bearer or session) | Files of one folder; query `folder` (optional, relative, `''` = root): `data: [{ name, path, folder, extension, mime, size, modified, url }]`, `meta: { folder, total }`; unknown/non-folder -> 404 |
+| POST | `/files` | `admin`, `editor` (Bearer or session) | `multipart/form-data`: `files` (1..10 files, <= 10 MB each, `jpg/jpeg/png/pdf/docx/xlsx`, magic bytes verified) + text part `folder` (optional); collisions auto-suffixed (`banner-2.jpg`), `201` with the stored entries; `400`/`413`/`422` on bad content/size/type |
+| POST | `/files/folders` | `admin`, `editor` (Bearer or session) | Body `{ folder?, name }`; `201` `{ name, path }`, `409` exists, `404` missing parent, `422` invalid name / deeper than 5 levels |
+| PUT | `/files` | `admin`, `editor` (Bearer or session) | Body `{ folder?, name, newName }`; rename inside the folder, new extension must stay in the allowlist, `409` target exists, `400` unchanged name; `200` with the renamed entry |
+| DELETE | `/files` | `admin`, `editor` (Bearer or session) | Body `{ folder?, names[] }` (1..50); hard delete, `200` `{ deleted, missing }`, `404` when nothing matched; `clipboard` folder also purges the matching `clipboard` rows |
 
 Semantics worth remembering:
 
@@ -784,6 +795,43 @@ Upload endpoint (`/uploads`, clipboard images for the Quill editor):
   images is uploaded after Quill pastes it. `uploadClipboardImage()` appends `tableName` (`post`),
   `tableField` (`content`) and `tableId` (`post.id`) from the editor `mirrel-data-json` metadata.
   Contract details: `public/upload/clipboard/README.md`.
+
+File manager endpoints (`/files`, stored under `server/public/upload`):
+
+* The filesystem is the source of truth: there is no file/upload table, the folder tree and the
+  file lists are read from `public/upload` and every write (upload, rename, delete) touches the real
+  file. Served by the existing `express.static(public)` at `/upload/<path>`.
+* Auth: `authenticateSessionOrToken` + `authorize('admin','editor')` on the whole router (no login
+  `401`, role `user` `403`). `folder` is always optional and relative to the storage root
+  (`''`/omitted = `public/upload` root), e.g. `folder=images` is `public/upload/images`.
+* `GET /api/v1/files/folders` -> `data: [{ name, path }]` for every folder below the root
+  (recursive, root itself excluded, dot folders and symlinks skipped), sorted by `path`.
+* `GET /api/v1/files?folder=images` -> `data: [{ name, path, folder, extension, mime, size,
+  modified, url }]` (files only, dot files and symlinks skipped, sorted by `name`), `meta: { folder,
+  total }`. `modified` is `YYYY-MM-DD HH:mm:ss` (server local time) and `url` is the relative
+  `/upload/<path>` URL. Unknown/non-folder `folder` -> `404`.
+* `POST /api/v1/files` (multipart): `files` (1..10 files, max 10 MB each, extension filter
+  `jpg/jpeg/png/pdf/docx/xlsx`) + text part `folder`. `uploadFiles`
+  (`system/middleware/upload.middleware.js`) runs first, then `uploadRules` + `validate`. The
+  controller checks every file's magic bytes (`system/helper/file-signature.js`) **before** writing
+  anything (`400` when the content does not match the extension); stored names come from
+  `path.basename()` of the client name and collisions are auto-suffixed (`banner-2.jpg`); when a
+  write fails the files already written in that request are removed again. `201` with `data` =
+  the stored entries.
+* `POST /api/v1/files/folders` body `{ folder?, name }` -> `201` `{ name, path }`; `409` when the
+  folder exists, `404` when the parent folder is missing, `422` for an invalid name.
+* `PUT /api/v1/files` body `{ folder?, name, newName }` -> `200` with the renamed entry; the new
+  name must keep an allowed extension (`422` otherwise), an existing target is `409`, an unchanged
+  name is `400` (case-only renames are allowed).
+* `DELETE /api/v1/files` body `{ folder?, names[] }` (1..50) -> `200` `{ deleted, missing }`;
+  `404` when nothing could be deleted. Deletion is permanent (`fs.unlink`); deleting from the
+  `clipboard` folder also drops the matching `clipboard` rows (`clipboardModel.removeByFileNames`).
+* Path safety: `folderProblem()`/`nameProblem()` (`system/helper/storage.js`) reject empty segments,
+  `.`/`..`, `\ / : * ? " < > |`, control characters, leading/trailing space or dot, names longer
+  than 100 characters and folders deeper than 5 levels; the controller then resolves the path with
+  `path.resolve()` inside the storage root (containment check) and refuses symlinks (`422`/`404`).
+* Errors: `400` (bad JSON, missing part, content/extension mismatch, unchanged name), `401`, `403`,
+  `404` (folder/file missing), `409` (name taken), `413` (file over 10 MB), `422` (validation).
 
 Success envelope:
 
@@ -1141,6 +1189,11 @@ Additional checks when relevant:
   UUID filenames (never the client filename, stored in `clipboard.fileName`), and the
   `tableName='post'`/`tableField='content'`/existing-`post` `tableId` checks before anything is
   written or inserted into `clipboard`.
+- [ ] File manager (`/api/v1/files`): `authorize('admin','editor')`, every path runs
+  `folderProblem()`/`nameProblem()` + `path.resolve()` containment inside `public/upload`, symlinks
+  are refused/skipped, upload extensions are allowlisted and magic bytes are verified before
+  writing, collisions are auto-suffixed (never overwrite), and `DELETE` on the `clipboard` folder
+  also removes the matching `clipboard` rows.
 - [ ] Errors returned to clients contain no stack traces in production (`NODE_ENV`).
 
 ## 15. Known pitfalls and troubleshooting
@@ -1209,6 +1262,7 @@ Respond         : success(res, data, msg[, meta]) | created(res, data, msg) | fa
 Paginate        : getPagination(req.query, { defaultLimit, maxLimit }) + buildMeta({ page, limit, total })
 Text safety     : cleanText(value) for text, cleanHtml(value) for post HTML
 Upload image    : POST /api/v1/uploads/clipboard (multipart `image` + `tableName=post` + `tableField=content` + `tableId=post.id`, admin/editor, <= 5 MB, magic bytes) -> /upload/clipboard/<uuid>.<ext> + `clipboard` row
+Manage files    : /api/v1/files (GET /folders, GET /?folder=, POST / multipart `files` + `folder`, POST /folders, PUT / rename, DELETE / {folder,names[]}) -> `public/upload/**`, served at /upload/<path>; paths via `storage.js` rules + containment, types via `file-signature.js`
 Slug            : uniqueSlug(rawSlug || title, (candidate) => postModel.slugExists(candidate, id))
 Relation        : post.pagesId -> pages.id (validate the page, force the filter from the path)
 Run             : npm run dev | npm start | npm run db:setup
